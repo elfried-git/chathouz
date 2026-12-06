@@ -1,0 +1,13 @@
+{
+  "name": "chathouz",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Messagerie web avec identifiants uniques",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

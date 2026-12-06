@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101117">
+    <title>Chathouz — Messagerie privée</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <aside class="sidebar" id="sidebar">
+        <header class="brand">
+          <img class="brand-mark" src="/logo.svg" alt="" width="38" height="38">
+          <span class="brand-wordmark">chat<span class="brand-accent">houz</span></span>
+          <span class="brand-badge">BÊTA</span>
+        </header>
+
+        <section class="profile-card" aria-label="Mon profil">
+          <button class="profile-avatar" id="myAvatar" type="button" aria-label="Changer la photo de profil" title="Changer la photo de profil">M</button>
+          <input id="profilePhotoInput" type="file" accept="image/*" hidden>
+          <div class="profile-info">
+            <div class="profile-name-row" id="profileNameRow">
+              <strong id="profileName">Mon espace</strong>
+              <button class="edit-name-button" id="editProfileName" type="button" aria-label="Modifier mon nom" title="Modifier mon nom">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13.5 4.5 2 2M4 16l3.8-.8 8.6-8.6a1.8 1.8 0 0 0-2.6-2.6l-8.6 8.6L4 16Z"/></svg>
+              </button>
+            </div>
+            <form class="profile-name-form" id="profileNameForm" hidden>
+              <label class="sr-only" for="profileNameInput">Nom affiché</label>
+              <input id="profileNameInput" name="name" maxlength="24" autocomplete="nickname" placeholder="Votre nom" required>
+              <button class="name-save-button" type="submit" aria-label="Enregistrer le nom" title="Enregistrer">✓</button>
+              <button class="name-cancel-button" id="cancelProfileName" type="button" aria-label="Annuler la modification" title="Annuler">×</button>
+            </form>
+            <span>Votre identifiant unique</span>
+          </div>
+          <button class="copy-button" id="copyId" type="button" aria-label="Copier mon identifiant" title="Copier mon identifiant">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="6" width="9" height="11" rx="2"/><path d="M12 6V4a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2"/></svg>
+          </button>
+          <code class="my-code" id="myCode"></code>
+          <div class="profile-security-row">
+            <button class="profile-security-button" id="openAccountModal" type="button">Mon compte · Sauvegarde</button>
+            <button class="profile-logout-button" id="logoutQuickButton" type="button" title="Se déconnecter ou changer de compte">Déconnexion</button>
+          </div>
+        </section>
+
+        <section class="friend-requests-panel" id="friendRequestsPanel" aria-label="Demandes d’amitié" hidden>
+          <div class="request-group" id="incomingRequestsGroup" hidden>
+            <div class="section-heading request-heading">
+              <span>DEMANDES REÇUES</span>
+              <span class="contact-count" id="incomingRequestCount">0</span>
+            </div>
+            <ul class="friend-request-list" id="incomingRequestList"></ul>
+          </div>
+          <div class="request-group" id="outgoingRequestsGroup" hidden>
+            <div class="section-heading request-heading"><span>DEMANDES ENVOYÉES</span></div>
+            <ul class="friend-request-list" id="outgoingRequestList"></ul>
+          </div>
+        </section>
+
+        <div class="section-heading friends-heading">
+          <span>MES AMIS</span>
+          <span class="contact-count" id="contactCount">0</span>
+        </div>
+
+        <ul class="contact-list" id="contactList" aria-label="Mes conversations"></ul>
+
+        <form class="add-contact" id="addContactForm">
+          <label for="contactId">Ajouter un(e) ami(e)</label>
+          <div class="add-contact-row">
+            <input id="contactId" name="contactId" placeholder="CH-AB12CD" maxlength="9" autocomplete="off" spellcheck="false" required>
+            <button type="submit" class="add-button" aria-label="Envoyer une demande d’amitié" title="Envoyer une demande">+</button>
+          </div>
+          <p class="form-feedback" id="formFeedback" aria-live="polite">La personne devra accepter avant de discuter.</p>
+        </form>
+
+        <section class="suggestions-panel" id="suggestionsPanel" aria-label="Suggestions d’amis">
+          <div class="section-heading suggestion-heading">
+            <span>SUGGESTIONS D’AMIS</span>
+            <span class="contact-count" id="suggestionCount">0</span>
+          </div>
+          <p class="suggestion-empty" id="suggestionEmpty">Les nouveaux profils apparaîtront ici.</p>
+          <ul class="suggestion-list" id="suggestionList"></ul>
+        </section>
+
+        <footer class="sidebar-footer">
+          <span class="status-dot"></span>
+          <span id="connectionStatus" role="status">Connexion au serveur…</span>
+        </footer>
+      </aside>
+
+      <section class="chat-panel" id="chatPanel">
+        <div class="welcome-screen" id="welcomeScreen">
+          <div class="welcome-art" aria-hidden="true">
+            <div class="art-orbit orbit-one"></div>
+            <div class="art-orbit orbit-two"></div>
+            <div class="art-bubble bubble-back"><span>✨</span></div>
+            <div class="art-bubble bubble-front">
+              <svg viewBox="0 0 64 64" fill="none"><path d="M12 43 15 33A22 22 0 1 1 25 46l-13 3v-6Z" fill="currentColor"/><path d="M25 29h.1M33 29h.1M41 29h.1" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
+            </div>
+            <span class="sparkle sparkle-one">✦</span><span class="sparkle sparkle-two">✳</span>
+          </div>
+          <p class="eyebrow">VOTRE ESPACE, VOS PROCHES</p>
+          <h1>Les belles conversations<br>commencent ici<span>.</span></h1>
+          <p class="welcome-copy">Ajoutez un ami avec son identifiant unique. Vous pourrez discuter, partager des photos et des notes vocales après son approbation.</p>
+          <button class="welcome-cta" id="welcomeAddButton" type="button">Ajouter un ami <span>↗</span></button>
+          <div class="feature-list">
+            <span><i>✓</i> Messages privés</span>
+            <span><i>✓</i> Photos & vocaux</span>
+            <span><i>✓</i> Emojis expressifs</span>
+          </div>
+        </div>
+
+        <div class="conversation" id="conversation" hidden>
+          <header class="chat-header">
+            <button class="back-button" id="backButton" type="button" aria-label="Retour aux contacts">←</button>
+            <div class="contact-avatar" id="chatAvatar"></div>
+            <div class="chat-person">
+              <strong id="chatName"></strong>
+              <span id="chatId"></span>
+              <span class="chat-presence" id="chatPresence"></span>
+            </div>
+          </header>
+
+          <div class="message-area" id="messageArea" aria-live="polite" aria-label="Messages"></div>
+
+          <form class="composer" id="composer">
+            <div class="emoji-picker" id="emojiPicker" hidden></div>
+            <div class="composer-tools">
+              <button class="tool-button" id="photoButton" type="button" title="Envoyer une photo" aria-label="Envoyer une photo">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-4 5 6"/></svg>
+              </button>
+              <input id="photoInput" type="file" accept="image/*" hidden>
+              <button class="tool-button" id="emojiButton" type="button" title="Choisir un emoji" aria-label="Choisir un emoji">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/></svg>
+              </button>
+              <button class="tool-button voice-button" id="voiceButton" type="button" title="Enregistrer une note vocale" aria-label="Enregistrer une note vocale">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg>
+              </button>
+            </div>
+            <label class="sr-only" for="messageInput">Votre message</label>
+            <textarea id="messageInput" rows="1" maxlength="2000" placeholder="Écrivez votre message…" required></textarea>
+            <button class="send-button" type="submit" aria-label="Envoyer le message" title="Envoyer">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/><path d="M9.7 13.3 14 9"/></svg>
+            </button>
+          </form>
+          <p class="composer-note" id="recordingHint">Entrée pour envoyer · Maj + Entrée pour aller à la ligne</p>
+        </div>
+      </section>
+    </main>
+    <dialog class="onboarding-dialog" id="onboardingDialog" aria-labelledby="onboardingTitle">
+      <div class="onboarding-card">
+        <img class="onboarding-logo" src="/logo.svg" alt="" width="44" height="44">
+        <p class="onboarding-eyebrow">BIENVENUE SUR CHATHOUZ</p>
+        <div class="auth-tabs" id="authTabs" role="tablist">
+          <button class="auth-tab active" id="tabRegister" type="button" role="tab" aria-selected="true">Créer un compte</button>
+          <button class="auth-tab" id="tabLogin" type="button" role="tab" aria-selected="false">J’ai déjà un compte</button>
+        </div>
+
+        <div id="registerView">
+          <h2 id="onboardingTitle">Créez votre compte permanent</h2>
+          <p class="onboarding-intro" id="onboardingIntro">Choisissez votre prénom et un mot de passe pour garder votre identifiant unique à vie, même si vous changez de navigateur ou de téléphone.</p>
+          <form id="onboardingForm">
+            <label for="onboardingName">Votre prénom</label>
+            <input id="onboardingName" name="firstName" type="text" maxlength="24" autocomplete="nickname" placeholder="Ex. Camille" required autofocus>
+            <div class="auth-field" id="onboardingPasswordGroup">
+              <label for="onboardingPassword">Mot de passe</label>
+              <input id="onboardingPassword" name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" placeholder="6 caractères minimum" required>
+              <p class="auth-field-hint">Il vous permettra de retrouver votre compte sur n’importe quel appareil.</p>
+            </div>
+            <p class="onboarding-feedback" id="onboardingFeedback" role="alert" hidden></p>
+            <button class="onboarding-submit" id="onboardingSubmit" type="submit">Créer mon compte</button>
+          </form>
+          <p class="onboarding-privacy">Votre prénom et votre identifiant seront visibles par tous les membres. Votre photo restera réservée à vos amis acceptés.</p>
+        </div>
+
+        <div id="accountCreatedView" hidden>
+          <h2>Votre compte est prêt !</h2>
+          <p class="onboarding-intro">Conservez votre identifiant unique et votre clé de secours pour retrouver vos amis et messages après un changement de navigateur ou de téléphone.</p>
+          <div class="secret-box">
+            <span class="secret-box-label">Votre identifiant unique</span>
+            <div class="secret-box-row">
+              <code class="secret-box-value" id="createdAccountId"></code>
+              <button class="secret-copy-button" id="copyCreatedId" type="button">Copier</button>
+            </div>
+          </div>
+          <div class="secret-box">
+            <span class="secret-box-label">Clé de secours (en cas d’oubli du mot de passe)</span>
+            <div class="secret-box-row">
+              <code class="secret-box-value" id="createdRecoveryKey"></code>
+              <button class="secret-copy-button" id="copyCreatedRecoveryKey" type="button">Copier</button>
+            </div>
+          </div>
+          <p class="onboarding-privacy">Notez cette clé de secours dans un endroit sûr : pour votre sécurité, elle ne sera plus réaffichée.</p>
+          <button class="onboarding-submit auth-full-button" id="finishCreatedAccount" type="button">Accéder à Chathouz</button>
+        </div>
+
+        <div id="loginView" hidden>
+          <h2>Retrouver votre compte</h2>
+          <p class="onboarding-intro">Connectez-vous avec votre identifiant unique et votre mot de passe.</p>
+          <form id="loginForm">
+            <label for="loginId">Identifiant unique</label>
+            <input id="loginId" name="username" type="text" maxlength="9" autocomplete="username" placeholder="CH-AB12CD" spellcheck="false" required>
+            <label for="loginPassword">Mot de passe</label>
+            <input id="loginPassword" name="password" type="password" maxlength="128" autocomplete="current-password" placeholder="Votre mot de passe" required>
+            <p class="onboarding-feedback" id="loginFeedback" role="alert" hidden></p>
+            <button class="onboarding-submit" id="loginSubmit" type="submit">Se connecter</button>
+          </form>
+          <button class="auth-link-button" id="openRecoverView" type="button">Mot de passe oublié ? Utiliser ma clé de secours</button>
+        </div>
+
+        <div id="recoverView" hidden>
+          <h2>Récupérer votre compte</h2>
+          <p class="onboarding-intro">Saisissez votre identifiant unique et votre clé de secours pour choisir un nouveau mot de passe.</p>
+          <form id="recoverForm">
+            <label for="recoverId">Identifiant unique</label>
+            <input id="recoverId" name="username" type="text" maxlength="9" autocomplete="username" placeholder="CH-AB12CD" spellcheck="false" required>
+            <label for="recoverKey">Clé de secours</label>
+            <input id="recoverKey" name="recoveryKey" type="text" maxlength="24" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX" spellcheck="false" required>
+            <label for="recoverNewPassword">Nouveau mot de passe</label>
+            <input id="recoverNewPassword" name="newPassword" type="password" minlength="6" maxlength="128" autocomplete="new-password" placeholder="6 caractères minimum" required>
+            <p class="onboarding-feedback" id="recoverFeedback" role="alert" hidden></p>
+            <button class="onboarding-submit" id="recoverSubmit" type="submit">Réinitialiser et me connecter</button>
+          </form>
+          <button class="auth-link-button" id="backToLoginView" type="button">← Retour à la connexion</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="onboarding-dialog account-dialog" id="accountDialog" aria-labelledby="accountDialogTitle">
+      <div class="onboarding-card">
+        <div class="account-dialog-header">
+          <div>
+            <p class="onboarding-eyebrow">MON COMPTE PERMANENT</p>
+            <h2 id="accountDialogTitle">Sécurité & appareils</h2>
+          </div>
+          <button class="account-close-button" id="closeAccountDialog" type="button" aria-label="Fermer">×</button>
+        </div>
+
+        <div class="secret-box">
+          <span class="secret-box-label">Votre identifiant unique</span>
+          <div class="secret-box-row">
+            <code class="secret-box-value" id="accountModalId"></code>
+            <button class="secret-copy-button" id="copyAccountModalId" type="button">Copier</button>
+          </div>
+        </div>
+
+        <p class="account-status-banner" id="accountSecurityStatus"></p>
+
+        <div class="secret-box" id="accountActiveDeviceBox">
+          <span class="secret-box-label">Session unique active (1 seul appareil à la fois)</span>
+          <span class="account-device-value" id="accountActiveDevice">Session en cours</span>
+        </div>
+
+        <p class="account-status-banner alert" id="accountBlockedAlert" hidden></p>
+
+        <form class="account-section-form" id="accountPasswordForm">
+          <h3 class="account-section-title" id="accountPasswordTitle">Définir un mot de passe</h3>
+          <div class="auth-field" id="accountCurrentPasswordGroup" hidden>
+            <label for="accountCurrentPassword">Mot de passe actuel</label>
+            <input id="accountCurrentPassword" type="password" maxlength="128" autocomplete="current-password" placeholder="Mot de passe actuel">
+          </div>
+          <label for="accountNewPassword">Nouveau mot de passe</label>
+          <input id="accountNewPassword" type="password" minlength="6" maxlength="128" autocomplete="new-password" placeholder="6 caractères minimum" required>
+          <p class="onboarding-feedback" id="accountPasswordFeedback" role="alert" hidden></p>
+          <button class="onboarding-submit" id="accountPasswordSubmit" type="submit">Enregistrer le mot de passe</button>
+        </form>
+
+        <div class="account-recovery-section" id="accountRecoverySection" hidden>
+          <h3 class="account-section-title">Clé de secours</h3>
+          <p class="auth-field-hint">Si vous avez perdu votre clé de secours, confirmez votre mot de passe pour en générer une nouvelle.</p>
+          <form class="account-section-form" id="regenerateRecoveryForm">
+            <label for="regenerateRecoveryPassword">Mot de passe actuel</label>
+            <input id="regenerateRecoveryPassword" type="password" maxlength="128" autocomplete="current-password" placeholder="Confirmez votre mot de passe" required>
+            <p class="onboarding-feedback" id="regenerateRecoveryFeedback" role="alert" hidden></p>
+            <button class="account-secondary-button" id="regenerateRecoverySubmit" type="submit">Générer une nouvelle clé de secours</button>
+          </form>
+        </div>
+
+        <div class="secret-box secret-box-highlight" id="accountNewRecoveryResult" hidden>
+          <span class="secret-box-label">Nouvelle clé de secours (à sauvegarder maintenant)</span>
+          <div class="secret-box-row">
+            <code class="secret-box-value" id="accountNewRecoveryKey"></code>
+            <button class="secret-copy-button" id="copyAccountNewRecoveryKey" type="button">Copier</button>
+          </div>
+        </div>
+
+        <div class="account-footer-actions">
+          <button class="account-danger-button" id="logoutAccountButton" type="button">Se déconnecter / Changer de compte</button>
+        </div>
+      </div>
+    </dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
