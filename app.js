@@ -378,7 +378,7 @@
     if (!state.contacts.length) {
       const empty = document.createElement("li");
       empty.className = "empty-contacts";
-      empty.textContent = "Vos amis apparaîtront ici après acceptation de votre demande.";
+      empty.textContent = "Aucun ami pour l’instant.";
       contactList.append(empty);
       return;
     }
@@ -760,7 +760,7 @@
     myCode.textContent = state.id || "Connexion…";
     profileName.textContent = state.name || "Mon espace";
     renderAvatar(myAvatar, state.name, state.avatar);
-    openAccountModal.textContent = !state.id || state.hasPassword ? "Mon compte · Sauvegarde" : "⚠ Protéger ce compte";
+    openAccountModal.textContent = !state.id || state.hasPassword ? "Sécurité" : "⚠ Ajouter mot de passe";
     openAccountModal.classList.toggle("warning", Boolean(state.id) && !state.hasPassword);
     openAccountModal.disabled = !ready || !connectionAvailable;
     logoutQuickButton.disabled = !ready || !connectionAvailable;
@@ -865,7 +865,7 @@
   async function sendFriendRequest(value) {
     const id = escapeCode(value);
     if (!/^CH-[A-Z0-9]{6}$/.test(id)) {
-      setFeedback("Format attendu : CH- suivi de 6 lettres ou chiffres.", "error");
+      setFeedback("Format attendu : CH-XXXXXX.", "error");
       return;
     }
     if (id === state.id) {
@@ -902,7 +902,7 @@
     }
 
     contactInput.value = "";
-    setFeedback("Demande envoyée à " + response.request.name + ". Vous pourrez discuter après son approbation.", "success");
+    setFeedback("Demande envoyée à " + response.request.name + ".", "success");
     try {
       await syncFriendRequests(false);
     } catch (error) {
@@ -1206,10 +1206,10 @@
     recoverFeedback.hidden = true;
 
     if (viewName === "register") {
-      onboardingTitle.textContent = legacyOnboarding ? "Finalisez votre compte" : "Créez votre compte permanent";
+      onboardingTitle.textContent = legacyOnboarding ? "Finaliser le compte" : "Nouveau compte";
       onboardingIntro.textContent = legacyOnboarding
-        ? "Choisissez votre prénom et un mot de passe pour garder votre identifiant unique à vie."
-        : "Choisissez votre prénom et un mot de passe pour garder votre identifiant unique à vie, même si vous changez de navigateur ou de téléphone.";
+        ? "Choisissez votre prénom et un mot de passe pour garder ce compte partout."
+        : "Un identifiant CH-XXXXXX et un mot de passe pour garder votre compte sur tout appareil.";
       const requirePassword = !state.hasPassword;
       onboardingPasswordGroup.hidden = !requirePassword;
       onboardingPasswordInput.required = requirePassword;
@@ -1462,10 +1462,10 @@
 
   function refreshAccountDialogUi() {
     accountModalId.textContent = state.id || "";
-    accountActiveDevice.textContent = state.activeDevice || "Session en cours sur cet appareil";
+    accountActiveDevice.textContent = state.activeDevice || "Navigateur actuel";
     if (state.lastBlockedAttempt && state.lastBlockedAttempt.at) {
       accountBlockedAlert.textContent =
-        "Tentative de connexion bloquée depuis " +
+        "Connexion bloquée depuis " +
         state.lastBlockedAttempt.device +
         " à " +
         formatTime(state.lastBlockedAttempt.at) +
@@ -1475,14 +1475,14 @@
       accountBlockedAlert.hidden = true;
     }
     if (state.hasPassword) {
-      accountSecurityStatus.textContent = "Ce compte est protégé par session unique, mot de passe et clé de secours. Tant que vous êtes connecté ici, aucune connexion sur un autre appareil n’est autorisée.";
+      accountSecurityStatus.textContent = "Protégé · 1 appareil connecté à la fois";
       accountSecurityStatus.classList.remove("warning");
-      accountPasswordTitle.textContent = "Modifier le mot de passe";
+      accountPasswordTitle.textContent = "Changer le mot de passe";
       accountCurrentPasswordGroup.hidden = false;
       accountCurrentPasswordInput.required = true;
       accountRecoverySection.hidden = false;
     } else {
-      accountSecurityStatus.textContent = "Ce compte n’a pas encore de mot de passe. Définissez-en un maintenant pour pouvoir le retrouver après un changement de navigateur ou de téléphone.";
+      accountSecurityStatus.textContent = "Sans mot de passe · Définissez-en un pour garder ce compte.";
       accountSecurityStatus.classList.add("warning");
       accountPasswordTitle.textContent = "Définir un mot de passe";
       accountCurrentPasswordGroup.hidden = true;
@@ -1572,8 +1572,8 @@
     if (!state.id) return;
     if (!state.hasPassword) {
       const confirmed = window.confirm(
-        "Attention : vous n’avez pas encore défini de mot de passe pour " + state.id +
-        ". Si vous vous déconnectez maintenant, vous ne pourrez plus retrouver ce compte. Continuer quand même ?"
+        "Aucun mot de passe défini pour " + state.id +
+        ". Sans mot de passe, vous ne pourrez pas retrouver ce compte. Se déconnecter ?"
       );
       if (!confirmed) {
         if (!accountDialog.open) openAccountDialogModal();
