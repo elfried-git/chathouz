@@ -282,6 +282,22 @@ function authenticate(request, store, onAuthenticated) {
   return authenticateSession(request, store, onAuthenticated).userId;
 }
 
+function validateReactionEmoji(value) {
+  if (typeof value !== "string") return null;
+  const emoji = value.trim();
+  if (!emoji || Array.from(emoji).length > 8) return null;
+  if (!/\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\uFE0F?\u20E3/u.test(emoji)) return null;
+  return emoji;
+}
+
+function summarizeReplyContent(message) {
+  if (!message || message.deletedAt) return "Message supprim?";
+  if (message.type === "image") return "Photo";
+  if (message.type === "audio") return "Note vocale";
+  const text = typeof message.content === "string" ? message.content.replace(/\s+/g, " ").trim() : "";
+  return text.length > 80 ? text.slice(0, 77) + "..." : (text || "Message");
+}
+
 function validateMessage(type, content) {
   if (typeof content !== "string" || content.length === 0) {
     throw new HttpError(400, "Le message est vide ou invalide.");
@@ -323,8 +339,26 @@ function publicDisplayName(store, userId, fallback) {
   return typeof name === "string" && name ? name : fallback;
 }
 
+function normalizeReactions(reactions) {
+  if (!reactions || typeof reactions !== "object" || Array.isArray(reactions)) return undefined;
+  const normalized = {};
+  for (const [emoji, users] of Object.entries(reactions)) {
+    if (typeof emoji !== "string" || !emoji || !Array.isArray(users)) continue;
+    const uniq = Array.from(new Set(users.filter((id) => typeof id === "string" && /^CH-[A-Z0-9]{6}$/.test(id))));
+    if (uniq.length) normalized[emoji] = uniq;
+  }
+  return Object.keys(normalized).length ? normalized : undefined;
+}
+
 function publicMessage(message) {
   const { readBy, revision, ...result } = message;
+  const reactions = normalizeReactions(message.reactions);
+  if (reactions) result.reactions = reactions;
+  else delete result.reactions;
+  if (message.readAt) result.readAt = message.readAt;
+  else delete result.readAt;
+  if (message.replyTo && typeof message.replyTo === "object") result.replyTo = message.replyTo;
+  else delete result.replyTo;
   return result;
 }
 
@@ -361,6 +395,7 @@ function createServer(options) {
   const pendingSecurityAlerts = new Map();
   const lastBlockedAttempts = new Map();
   const authFailures = new Map();
+  const typing = new Map();
 
   function touchSession(userId, user) {
     const currentTime = now();
@@ -1011,9 +1046,23 @@ function createServer(options) {
         }
         if (body.to === senderId) throw new HttpError(400, "Vous ne pouvez pas vous envoyer un message.");
         if (!isFriend(store, senderId, body.to)) {
-          throw new HttpError(403, "La demande d’amitié doit être acceptée avant de communiquer.");
+          throw new HttpError(403, "La demande d'amiti? doit ?tre accept?e avant de communiquer.");
         }
         validateMessage(body.type, body.content);
+
+        let replyTo = null;
+        if (body.replyTo !== undefined && body.replyTo !== null && body.replyTo !== "") {
+          if (typeof body.replyTo !== "string") throw new HttpError(400, "Message cit? invalide.");
+          const target = store.messages.find((entry) => entry.id === body.replyTo);
+          const inConversation = target && ((target.from === senderId && target.to === body.to) || (target.from === body.to && target.to === senderId));
+          if (!inConversation) throw new HttpError(404, "Le message cit? est introuvable.");
+          replyTo = {
+            id: target.id,
+            from: target.from,
+            type: target.deletedAt ? "deleted" : target.type,
+            preview: summarizeReplyContent(target)
+          };
+        }
 
         const message = {
           id: crypto.randomUUID(),
@@ -1025,6 +1074,7 @@ function createServer(options) {
           createdAt: new Date(now()).toISOString(),
           revision: store.messageRevision + 1
         };
+        if (replyTo) message.replyTo = replyTo;
         const previousRevision = store.messageRevision;
         store.messageRevision = message.revision;
         store.messages.push(message);
@@ -1120,6 +1170,78 @@ function createServer(options) {
         return;
       }
 
+      if (request.method === "POST" && url.pathname === "/api/typing") {
+        const userId = requireAuth(request);
+        const body = await readJson(request);
+        const contactId = typeof body.to === "string" ? body.to : "";
+        if (!/^CH-[A-Z0-9]{6}$/.test(contactId) || !store.users[contactId]) {
+          throw new HttpError(404, "Le contact est introuvable.");
+        }
+        if (!isFriend(store, userId, contactId)) {
+          throw new HttpError(403, "Vous devez ?tre amis pour cette conversation.");
+        }
+        const isTyping = body.typing === true;
+        const key = userId + "->" + contactId;
+        if (isTyping) typing.set(key, now());
+        else typing.delete(key);
+        sendJson(response, 200, { ok: true });
+        return;
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/typing") {
+        const userId = requireAuth(request);
+        const contactId = url.searchParams.get("with");
+        if (!contactId || !/^CH-[A-Z0-9]{6}$/.test(contactId) || !store.users[contactId]) {
+          throw new HttpError(404, "Le contact est introuvable.");
+        }
+        if (!isFriend(store, userId, contactId)) {
+          throw new HttpError(403, "Vous devez ?tre amis pour cette conversation.");
+        }
+        const key = contactId + "->" + userId;
+        const ts = typing.get(key) || 0;
+        const active = ts && (now() - ts) <= 4000;
+        if (!active) typing.delete(key);
+        sendJson(response, 200, { typing: Boolean(active) });
+        return;
+      }
+
+      const reactionAction = /^\/api\/messages\/([0-9a-f-]{36})\/reactions$/.exec(url.pathname);
+      if (request.method === "POST" && reactionAction) {
+        const userId = requireAuth(request);
+        const body = await readJson(request);
+        const message = store.messages.find((entry) => entry.id === reactionAction[1]);
+        if (!message || message.deletedAt) throw new HttpError(404, "Ce message est introuvable.");
+        const inConversation = message.from === userId || message.to === userId;
+        if (!inConversation) throw new HttpError(404, "Ce message est introuvable.");
+        if (!isFriend(store, message.from, message.to)) {
+          throw new HttpError(403, "Vous devez ?tre amis pour cette conversation.");
+        }
+        const emoji = validateReactionEmoji(body.emoji);
+        if (!emoji) throw new HttpError(400, "Emoji invalide.");
+        const reactions = normalizeReactions(message.reactions) || {};
+        const users = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+        const idxUser = users.indexOf(userId);
+        if (idxUser >= 0) users.splice(idxUser, 1); else users.push(userId);
+        if (users.length) reactions[emoji] = users; else delete reactions[emoji];
+        const previousReactions = message.reactions;
+        const previousRevision = message.revision;
+        const previousStoreRevision = store.messageRevision;
+        message.reactions = Object.keys(reactions).length ? reactions : undefined;
+        if (!message.reactions) delete message.reactions;
+        message.revision = store.messageRevision + 1;
+        store.messageRevision = message.revision;
+        try {
+          saveStore(dataFile, store);
+        } catch (error) {
+          if (previousReactions === undefined) delete message.reactions; else message.reactions = previousReactions;
+          if (previousRevision === undefined) delete message.revision; else message.revision = previousRevision;
+          store.messageRevision = previousStoreRevision;
+          throw error;
+        }
+        sendJson(response, 200, { message: publicMessage(message) });
+        return;
+      }
+
       if (request.method === "GET" && url.pathname === "/api/messages") {
         const userId = requireAuth(request);
         const contactId = url.searchParams.get("with");
@@ -1156,8 +1278,15 @@ function createServer(options) {
         );
         if (unreadMessages.length) {
           const previousReadBy = unreadMessages.map((message) => message.readBy);
+          const previousReadAt = unreadMessages.map((message) => message.readAt);
+          const previousRevision = unreadMessages.map((message) => message.revision);
+          const previousStoreRevision = store.messageRevision;
+          const readAt = new Date(now()).toISOString();
           for (const message of unreadMessages) {
             message.readBy = Array.isArray(message.readBy) ? [...message.readBy, userId] : [userId];
+            if (!message.readAt) message.readAt = readAt;
+            store.messageRevision += 1;
+            message.revision = store.messageRevision;
           }
           try {
             saveStore(dataFile, store);
@@ -1165,7 +1294,12 @@ function createServer(options) {
             unreadMessages.forEach((message, index) => {
               if (previousReadBy[index] === undefined) delete message.readBy;
               else message.readBy = previousReadBy[index];
+              if (previousReadAt[index] === undefined) delete message.readAt;
+              else message.readAt = previousReadAt[index];
+              if (previousRevision[index] === undefined) delete message.revision;
+              else message.revision = previousRevision[index];
             });
+            store.messageRevision = previousStoreRevision;
             throw error;
           }
         }

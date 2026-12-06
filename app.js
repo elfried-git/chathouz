@@ -3,7 +3,19 @@
 
   const STORAGE_KEY = "chathouz-state-v1";
   const COLORS = ["#8062dc", "#de7c89", "#4ea8a0", "#d6964e", "#6189d6", "#b96fb4", "#64a77c"];
-  const EMOJIS = ["😀", "😂", "🥰", "😍", "😊", "😉", "😎", "😭", "🤔", "🥳", "😘", "🙏", "👏", "❤️", "🔥", "✨", "👍", "🎉"];
+  const EMOJI_GROUPS = [
+    { id: "smileys", icon: "😀", name: "Smileys", items: ["😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","🫠","😉","😊","😇","🥰","😍","🤩","😘","😗","☺️","😚","😙","🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🫢","🫣","🤫","🤔","🫡","🤐","🤨","😐","😑","😶","🫥","😶‍🌫️","😏","😒","🙄","😬","😮‍💨","🤥","😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","😵‍💫","🤯","🤠","🥳","🥸","😎","🤓","🧐","😕","🫤","😟","🙁","☹️","😮","😯","😲","😳","🥺","🥹","😦","😧","😨","😰","😥","😢","😭","😱","😖","😣","😞","😓","😩","😫","🥱","😤","😡","😠","🤬","😈","👿","💀","☠️","💩","🤡","👹","👺","👻","👽","👾","🤖","😺","😸","😹","😻","😼","😽","🙀","😿","😾"] },
+    { id: "gestures", icon: "👋", name: "Gestes", items: ["👋","🤚","🖐️","✋","🖖","🫱","🫲","🫳","🫴","👌","🤌","🤏","✌️","🤞","🫰","🤟","🤘","🤙","👈","👉","👆","🖕","👇","☝️","🫵","👍","👎","✊","👊","🤛","🤜","👏","🙌","🫶","👐","🤲","🤝","🙏","✍️","💅","🤳","💪","🦾","🦿","🦵","🦶","👂","🦻","👃","🧠","🫀","🫁","🦷","🦴","👀","👁️","👅","👄","🫦","💋"] },
+    { id: "people", icon: "🧑", name: "Personnes", items: ["👶","🧒","👦","👧","🧑","👱","👨","🧔","👩","🧓","👴","👵","🙍","🙎","🙅","🙆","💁","🙋","🧏","🙇","🤦","🤷","👮","🕵️","💂","🥷","👷","🫅","🤴","👸","👳","👲","🧕","🤵","👰","🤰","🫃","🫄","🤱","👼","🎅","🤶","🦸","🦹","🧙","🧚","🧛","🧜","🧝","🧞","🧟","🧌","💆","💇","🚶","🧍","🧎","🏃","💃","🕺","🕴️","👯","🧖","🧗","🤺","🏇","⛷️","🏂","🏌️","🏄","🚣","🏊","⛹️","🏋️","🚴","🚵","🤸","🤼","🤽","🤾","🤹","🧘","🛀","🛌"] },
+    { id: "love", icon: "❤️", name: "Coeurs", items: ["❤️","🧡","💛","💚","💙","💜","🖤","🤍","🤎","💔","❤️‍🔥","❤️‍🩹","❣️","💕","💞","💓","💗","💖","💘","💝","💟","♥️","💌","💋","💯","💢","💥","💫","💦","💨","🕳️","💬","👁️‍🗨️","🗨️","🗯️","💭","💤"] },
+    { id: "animals", icon: "🐶", name: "Animaux", items: ["🐶","🐱","🐭","🐹","🐰","🦊","🐻","🐼","🐻‍❄️","🐨","🐯","🦁","🐮","🐷","🐽","🐸","🐵","🙈","🙉","🙊","🐒","🐔","🐧","🐦","🐤","🐣","🐥","🦆","🦅","🦉","🦇","🐺","🐗","🐴","🦄","🐝","🪱","🐛","🦋","🐌","🐞","🐜","🪰","🪲","🪳","🦟","🦗","🕷️","🦂","🐢","🐍","🦎","🦖","🦕","🐙","🦑","🦐","🦞","🦀","🐡","🐠","🐟","🐬","🐳","🐋","🦈","🐊","🐅","🐆","🦓","🦍","🦧","🐘","🦛","🦏","🐪","🐫","🦒","🦘","🦬","🐃","🐂","🐄","🐎","🐖","🐏","🐑","🦙","🐐","🦌","🐕","🐩","🦮","🐕‍🦺","🐈","🐈‍⬛","🪶","🐓","🦃","🦤","🦚","🦜","🦢","🦩","🕊️","🐇","🦝","🦨","🦡","🦫","🦦","🦥","🐁","🐀","🐿️","🦔"] },
+    { id: "food", icon: "🍔", name: "Nourriture", items: ["🍏","🍎","🍐","🍊","🍋","🍌","🍉","🍇","🍓","🫐","🍈","🍒","🍑","🥭","🍍","🥥","🥝","🍅","🍆","🥑","🥦","🥬","🥒","🌶️","🫑","🌽","🥕","🫒","🧄","🧅","🥔","🍠","🥐","🥯","🍞","🥖","🥨","🧀","🥚","🍳","🧈","🥞","🧇","🥓","🥩","🍗","🍖","🦴","🌭","🍔","🍟","🍕","🫓","🥪","🥙","🧆","🌮","🌯","🫔","🥗","🥘","🫕","🥫","🍝","🍜","🍲","🍛","🍣","🍱","🥟","🦪","🍤","🍙","🍚","🍘","🍥","🥠","🥮","🍢","🍡","🍧","🍨","🍦","🥧","🧁","🍰","🎂","🍮","🍭","🍬","🍫","🍿","🍩","🍪","🌰","🥜","🍯","🥛","🍼","🫖","☕","🍵","🧃","🥤","🧋","🍶","🍺","🍻","🥂","🍷","🥃","🍸","🍹","🧉","🍾","🧊"] },
+    { id: "activity", icon: "⚽", name: "Activités", items: ["⚽","🏀","🏈","⚾","🥎","🎾","🏐","🏉","🥏","🎱","🪀","🏓","🏸","🏒","🏑","🥍","🏏","🪃","🥅","⛳","🪁","🏹","🎣","🤿","🥊","🥋","🎽","🛹","🛼","🛷","⛸️","🥌","🎿","⛷️","🏂","🪂","🏋️","🤸","🤼","🤽","🤾","🤹","🧘","🏄","🏊","🤽","🚣","🧗","🚵","🚴","🏇","🧘","🎪","🎭","🎨","🎬","🎤","🎧","🎼","🎹","🥁","🪘","🎷","🎺","🪗","🎸","🪕","🎻","🎲","♟️","🎯","🎳","🎮","🎰","🧩"] },
+    { id: "travel", icon: "🚗", name: "Voyages", items: ["🚗","🚕","🚙","🚌","🚎","🏎️","🚓","🚑","🚒","🚐","🛻","🚚","🚛","🚜","🦯","🦽","🦼","🛴","🚲","🛵","🏍️","🛺","🚨","🚔","🚍","🚘","🚖","🚡","🚠","🚟","🚃","🚋","🚞","🚝","🚄","🚅","🚈","🚂","🚆","🚇","🚊","🚉","✈️","🛫","🛬","🛩️","💺","🛰️","🚀","🛸","🚁","🛶","⛵","🚤","🛥️","🛳️","⛴️","🚢","⚓","🪝","⛽","🚧","🚦","🚥","🚏","🗺️","🗿","🗽","🗼","🏰","🏯","🏟️","🎡","🎢","🎠","⛲","⛱️","🏖️","🏝️","🏜️","🌋","⛰️","🏔️","🗻","🏕️","⛺","🏠","🏡","🏘️","🏚️","🏗️","🏭","🏢","🏬","🏣","🏤","🏥","🏦","🏨","🏪","🏫","🏩","💒","🏛️","⛪","🕌","🕍","🛕","🕋"] },
+    { id: "objects", icon: "💡", name: "Objets", items: ["⌚","📱","📲","💻","⌨️","🖥️","🖨️","🖱️","🖲️","🕹️","🗜️","💽","💾","💿","📀","📼","📷","📸","📹","🎥","📽️","🎞️","📞","☎️","📟","📠","📺","📻","🎙️","🎚️","🎛️","🧭","⏱️","⏲️","⏰","🕰️","⌛","⏳","📡","🔋","🔌","💡","🔦","🕯️","🪔","🧯","🛢️","💸","💵","💴","💶","💷","🪙","💰","💳","💎","⚖️","🪜","🧰","🪛","🔧","🔨","⚒️","🛠️","⛏️","🪚","🔩","⚙️","🪤","🧱","⛓️","🧲","🔫","💣","🧨","🪓","🔪","🗡️","⚔️","🛡️","🚬","⚰️","🪦","⚱️","🏺","🔮","📿","🧿","💈","⚗️","🔭","🔬","🕳️","🩹","🩺","💊","💉","🩸","🧬","🦠","🧫","🧪","🌡️","🧹","🪠","🧺","🧻","🚽","🚰","🚿","🛁","🛀","🧴","🧷","🧸","🧵","🧶","🪢","🧩","🪆","🪅","🪩","🎁","🎈","🎀","🪄","🎊","🎉","🎎","🏮","🎐","🧧","✉️","📩","📨","📧","💌","📥","📤","📦","🏷️","🪧","📪","📫","📬","📭","📮","📯","📜","📃","📄","📑","🧾","📊","📈","📉","🗒️","🗓️","📆","📅","🗑️","📇","🗃️","🗳️","🗄️","📋","📁","📂","🗂️","🗞️","📰","📓","📔","📒","📕","📗","📘","📙","📚","📖","🔖","🧷","🔗","📎","🖇️","📐","📏","🧮","📌","📍","✂️","🖊️","🖋️","✒️","🖌️","🖍️","📝","✏️","🔍","🔎","🔏","🔐","🔒","🔓"] },
+    { id: "symbols", icon: "🔣", name: "Symboles", items: ["❤️","🧡","💛","💚","💙","💜","🖤","🤍","🤎","💔","❣️","💕","💞","💓","💗","💖","💘","💝","☮️","✝️","☪️","🕉️","☸️","✡️","🔯","🕎","☯️","☦️","🛐","⛎","♈","♉","♊","♋","♌","♍","♎","♏","♐","♑","♒","♓","🆔","⚛️","🉑","☢️","☣️","📴","📳","🈶","🈚","🈸","🈺","🈷️","✴️","🆚","💮","🉐","㊙️","㊗️","🈴","🈵","🈹","🈲","🅰️","🅱️","🆎","🆑","🅾️","🆘","❌","⭕","🛑","⛔","📛","🚫","💯","💢","♨️","🚷","🚯","🚳","🚱","🔞","📵","🚭","❗","❕","❓","❔","‼️","⁉️","🔅","🔆","〽️","⚠️","🚸","🔱","⚜️","🔰","♻️","✅","🈯","💹","❇️","✳️","❎","🌐","💠","Ⓜ️","🌀","💤","🏧","🚾","♿","🅿️","🛗","🈳","🈂️","🛂","🛃","🛄","🛅","🚹","🚺","🚼","⚧️","🚻","🚮","🎦","📶","🈁","🔣","ℹ️","🔤","🔡","🔠","🆖","🆗","🆙","🆒","🆕","🆓","0️⃣","1️⃣","2️⃣","3️⃣","4️⃣","5️⃣","6️⃣","7️⃣","8️⃣","9️⃣","🔟","🔢","#️⃣","*️⃣","⏏️","▶️","⏸️","⏯️","⏹️","⏺️","⏭️","⏮️","⏩","⏪","⏫","⏬","◀️","🔼","🔽","➡️","⬅️","⬆️","⬇️","↗️","↘️","↙️","↖️","↕️","↔️","↪️","↩️","⤴️","⤵️","🔀","🔁","🔂","🔄","🔃","🎵","🎶","➕","➖","➗","✖️","🟰","♾️","💲","💱","™️","©️","®️","〰️","➰","➿","🔚","🔙","🔛","🔝","🔜","✔️","☑️","🔘","🔴","🟠","🟡","🟢","🔵","🟣","⚫","⚪","🟤","🔺","🔻","🔸","🔹","🔶","🔷","🔳","🔲","▪️","▫️","◾","◽","◼️","◻️","🟥","🟧","🟨","🟩","🟦","🟪","⬛","⬜","🟫"] },
+    { id: "flags", icon: "🏁", name: "Drapeaux", items: ["🏁","🚩","🎌","🏴","🏳️","🏳️‍🌈","🏳️‍⚧️","🏴‍☠️","🇦🇫","🇿🇦","🇦🇱","🇩🇿","🇩🇪","🇦🇩","🇦🇴","🇦🇬","🇸🇦","🇦🇷","🇦🇲","🇦🇺","🇦🇹","🇦🇿","🇧🇸","🇧🇭","🇧🇩","🇧🇧","🇧🇪","🇧🇿","🇧🇯","🇧🇹","🇧🇾","🇲🇲","🇧🇴","🇧🇦","🇧🇼","🇧🇷","🇧🇳","🇧🇬","🇧🇫","🇧🇮","🇰🇭","🇨🇲","🇨🇦","🇨🇻","🇨🇫","🇨🇱","🇨🇳","🇨🇾","🇨🇴","🇰🇲","🇨🇬","🇨🇩","🇰🇷","🇰🇵","🇨🇷","🇨🇮","🇭🇷","🇨🇺","🇩🇰","🇩🇯","🇩🇲","🇪🇬","🇦🇪","🇪🇨","🇪🇷","🇪🇸","🇪🇪","🇺🇸","🇪🇹","🇫🇯","🇫🇮","🇫🇷","🇬🇦","🇬🇲","🇬🇪","🇬🇭","🇬🇷","🇬🇩","🇬🇹","🇬🇳","🇬🇶","🇬🇼","🇬🇾","🇭🇹","🇭🇳","🇭🇺","🇮🇳","🇮🇩","🇮🇶","🇮🇷","🇮🇪","🇮🇸","🇮🇱","🇮🇹","🇯🇲","🇯🇵","🇯🇴","🇰🇿","🇰🇪","🇰🇬","🇰🇼","🇱🇦","🇱🇸","🇱🇻","🇱🇧","🇱🇷","🇱🇾","🇱🇮","🇱🇹","🇱🇺","🇲🇰","🇲🇬","🇲🇾","🇲🇼","🇲🇻","🇲🇱","🇲🇹","🇲🇦","🇲🇺","🇲🇷","🇲🇽","🇲🇩","🇲🇨","🇲🇳","🇲🇪","🇲🇿","🇳🇦","🇳🇵","🇳🇮","🇳🇪","🇳🇬","🇳🇴","🇳🇿","🇴🇲","🇺🇬","🇺🇿","🇵🇰","🇵🇼","🇵🇸","🇵🇦","🇵🇬","🇵🇾","🇳🇱","🇵🇪","🇵🇭","🇵🇱","🇵🇹","🇶🇦","🇷🇴","🇬🇧","🇷🇺","🇷🇼","🇸🇳","🇷🇸","🇸🇨","🇸🇱","🇸🇬","🇸🇰","🇸🇮","🇸🇴","🇸🇩","🇸🇸","🇱🇰","🇸🇪","🇨🇭","🇸🇷","🇸🇾","🇹🇯","🇹🇿","🇹🇩","🇨🇿","🇹🇭","🇹🇱","🇹🇬","🇹🇴","🇹🇹","🇹🇳","🇹🇲","🇹🇷","🇺🇦","🇺🇾","🇻🇺","🇻🇦","🇻🇪","🇻🇳","🇾🇪","🇿🇲","🇿🇼"] }
+  ];
   const MESSAGE_ACTION_WINDOW_MS = 20 * 60 * 1000;
   const PRESENCE_HEARTBEAT_MS = 10 * 1000;
   const shell = document.querySelector(".app-shell");
@@ -18,6 +30,13 @@
   const profilePhotoInput = document.getElementById("profilePhotoInput");
   const editProfileName = document.getElementById("editProfileName");
   const cancelProfileName = document.getElementById("cancelProfileName");
+  const avatarDialog = document.getElementById("avatarDialog");
+  const avatarCropCanvas = document.getElementById("avatarCropCanvas");
+  const avatarCropStage = document.getElementById("avatarCropStage");
+  const avatarZoom = document.getElementById("avatarZoom");
+  const saveAvatarCrop = document.getElementById("saveAvatarCrop");
+  const cancelAvatarCrop = document.getElementById("cancelAvatarCrop");
+  const closeAvatarDialogBtn = document.getElementById("closeAvatarDialog");
   const feedback = document.getElementById("formFeedback");
   const form = document.getElementById("addContactForm");
   const contactInput = document.getElementById("contactId");
@@ -107,7 +126,43 @@
   let toastTimer;
   let voiceRecording = null;
   let recordingTimeout = null;
+  let recordingUiTimer = null;
+  const recordingStatus = document.getElementById("recordingStatus");
+  const recordingTime = document.getElementById("recordingTime");
+  const recordingMeterFill = document.getElementById("recordingMeterFill");
   let messageAudioContext = null;
+
+  function formatRecordingTime(ms) {
+    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = String(totalSeconds % 60).padStart(2, "0");
+    return minutes + ":" + seconds;
+  }
+
+  function updateRecordingUi() {
+    if (!voiceRecording || !recordingStatus || !recordingTime || !recordingMeterFill) return;
+    const elapsed = Math.min(20000, Date.now() - voiceRecording.startedAt);
+    recordingTime.textContent = formatRecordingTime(elapsed) + " / 0:20";
+    const level = Math.min(100, Math.max(6, Math.round((voiceRecording.level || 0) * 220)));
+    recordingMeterFill.style.width = level + "%";
+  }
+
+  function showRecordingUi() {
+    if (!recordingStatus || !recordingTime || !recordingMeterFill) return;
+    recordingStatus.hidden = false;
+    recordingMeterFill.style.width = "6%";
+    updateRecordingUi();
+    clearInterval(recordingUiTimer);
+    recordingUiTimer = setInterval(updateRecordingUi, 120);
+  }
+
+  function hideRecordingUi() {
+    clearInterval(recordingUiTimer);
+    recordingUiTimer = null;
+    if (recordingStatus) recordingStatus.hidden = true;
+    if (recordingMeterFill) recordingMeterFill.style.width = "0%";
+    if (recordingTime) recordingTime.textContent = "0:00 / 0:20";
+  }
   let messageExpiryTimer = null;
   let editingMessageId = null;
   let onboardingResolve = null;
@@ -115,6 +170,10 @@
   let connectionAvailable = false;
   let pollingStarted = false;
   let handlingSessionExpiration = false;
+  let replyToMessageId = null;
+  let typingTimer = null;
+  let typingPingInFlight = false;
+  const QUICK_REACTIONS = ["??","??","??","??","??","??"];
 
   function createEmptyState() {
     return {
@@ -235,7 +294,7 @@
     oscillator.type = "sine";
     oscillator.frequency.setValueAtTime(880, startTime);
     gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.exponentialRampToValueAtTime(0.08, startTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.9, startTime + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.18);
     oscillator.connect(gain);
     gain.connect(messageAudioContext.destination);
@@ -298,6 +357,10 @@
     return state.contacts.find((contact) => contact.id === state.selectedId) || null;
   }
 
+  function isMobileViewport() {
+    return window.matchMedia("(max-width: 560px)").matches || window.matchMedia("(pointer: coarse)").matches;
+  }
+
   function sendPresenceHeartbeat() {
     return api("/presence", { method: "POST", body: "{}" });
   }
@@ -348,6 +411,103 @@
     }).format(date);
   }
 
+  function messagePreviewText(message) {
+    if (!message) return "";
+    if (message.deletedAt || message.type === "deleted") return "Message supprim?";
+    if (message.type === "image") return "Photo";
+    if (message.type === "audio") return "Note vocale";
+    return String(message.content || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  }
+
+  function setReplyTo(messageId) {
+    replyToMessageId = messageId;
+    const contact = currentContact();
+    const message = contact && contact.messages.find((entry) => entry.id === messageId);
+    const preview = document.getElementById("replyPreview");
+    const nameEl = document.getElementById("replyPreviewName");
+    const textEl = document.getElementById("replyPreviewText");
+    if (!message || !contact) {
+      replyToMessageId = null;
+      preview.hidden = true;
+      return;
+    }
+    nameEl.textContent = message.from === state.id ? "vous" : contact.name;
+    textEl.textContent = messagePreviewText(message);
+    preview.hidden = false;
+  }
+
+  function clearReplyTo() {
+    replyToMessageId = null;
+    const preview = document.getElementById("replyPreview");
+    if (preview) preview.hidden = true;
+  }
+
+  async function toggleReaction(messageId, emoji) {
+    const contact = currentContact();
+    if (!contact) return;
+    try {
+      const result = await api("/messages/" + encodeURIComponent(messageId) + "/reactions", {
+        method: "POST",
+        body: JSON.stringify({ emoji })
+      });
+      const index = contact.messages.findIndex((message) => message.id === messageId);
+      if (index >= 0) contact.messages[index] = result.message;
+      persist();
+      renderMessages(contact);
+      renderContacts();
+    } catch (error) {
+      handleServerFailure(error, "Impossible d'ajouter la r?action.");
+    }
+  }
+
+  function sendTypingState(isTyping) {
+    const contact = currentContact();
+    if (!contact || !ready) return Promise.resolve();
+    return api("/typing", {
+      method: "POST",
+      body: JSON.stringify({ to: contact.id, typing: Boolean(isTyping) })
+    }).catch((error) => {
+      if (error.status !== 401 && error.status !== 403 && error.status !== 404) {
+        console.warn("Impossible d'envoyer l'?tat de saisie.", error);
+      }
+    });
+  }
+
+  function scheduleTypingPing() {
+    clearTimeout(typingTimer);
+    if (!typingPingInFlight) {
+      typingPingInFlight = true;
+      sendTypingState(true).finally(() => { typingPingInFlight = false; });
+    }
+    typingTimer = setTimeout(() => { sendTypingState(false); }, 1800);
+  }
+
+  function stopTypingPing() {
+    clearTimeout(typingTimer);
+    typingTimer = null;
+    sendTypingState(false);
+  }
+
+  async function refreshTypingStatus() {
+    const contact = currentContact();
+    if (!contact || !ready) return;
+    try {
+      const result = await api("/typing?with=" + encodeURIComponent(contact.id));
+      if (state.selectedId !== contact.id) return;
+      contact.isTyping = result.typing === true;
+      if (contact.isTyping) {
+        chatPresence.textContent = "En train d'?crire...";
+        chatPresence.classList.add("online", "typing");
+      } else {
+        chatPresence.textContent = contact.isOnline ? "En ligne" : "Hors ligne";
+        chatPresence.classList.toggle("online", contact.isOnline);
+        chatPresence.classList.remove("typing");
+      }
+    } catch (error) {
+      // ignore transient typing errors
+    }
+  }
+
   function canManageMessage(message) {
     const createdAt = Date.parse(message.createdAt);
     const age = Date.now() - createdAt;
@@ -355,6 +515,25 @@
       Number.isFinite(createdAt) &&
       age >= 0 &&
       age <= MESSAGE_ACTION_WINDOW_MS;
+  }
+
+  function getEmojiOnlyInfo(content) {
+    if (typeof content !== "string") return null;
+    const trimmed = content.trim();
+    if (!trimmed) return null;
+    let segments;
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      segments = Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(trimmed), function (s) { return s.segment; });
+    } else {
+      segments = Array.from(trimmed);
+    }
+    const tokens = segments.filter(function (s) { return !/^\s+$/.test(s); });
+    if (tokens.length < 1 || tokens.length > 3) return null;
+    const isEmoji = function (ch) {
+      return /\p{Extended_Pictographic}/u.test(ch) || /\p{Regional_Indicator}/u.test(ch) || /^[0-9#*]\uFE0F?\u20E3$/u.test(ch);
+    };
+    if (!tokens.every(isEmoji)) return null;
+    return { count: tokens.length, emojis: tokens };
   }
 
   function lastMessage(contact) {
@@ -507,41 +686,12 @@
   }
 
   function renderFriendSuggestions() {
-    suggestionCount.textContent = String(state.suggestions.length);
-    suggestionEmpty.hidden = state.suggestions.length > 0;
+    state.suggestions = [];
+    suggestionCount.textContent = "0";
+    suggestionEmpty.hidden = true;
     suggestionList.replaceChildren();
-
-    for (const suggestion of state.suggestions) {
-      const item = document.createElement("li");
-      item.className = "suggestion-item";
-      const avatar = document.createElement("span");
-      avatar.className = "suggestion-avatar";
-      avatar.textContent = initials(suggestion.name);
-      avatar.style.background = colorFor(suggestion.id);
-      const copy = document.createElement("span");
-      copy.className = "suggestion-copy";
-      const name = document.createElement("strong");
-      name.textContent = suggestion.name;
-      const id = document.createElement("span");
-      id.className = "suggestion-id";
-      id.textContent = suggestion.id;
-      const details = document.createElement("span");
-      details.className = "suggestion-details";
-      details.textContent = suggestion.mutualFriends > 0
-        ? suggestion.mutualFriends + (suggestion.mutualFriends === 1 ? " ami en commun" : " amis en commun")
-        : "À découvrir";
-      const addButton = document.createElement("button");
-      addButton.type = "button";
-      addButton.className = "suggestion-add";
-      addButton.textContent = "+";
-      addButton.disabled = !ready || !connectionAvailable;
-      addButton.setAttribute("aria-label", "Ajouter " + suggestion.name);
-      addButton.title = "Envoyer une demande à " + suggestion.name;
-      addButton.addEventListener("click", () => addSuggestedFriend(suggestion, addButton));
-      copy.append(name, id, details);
-      item.append(avatar, copy, addButton);
-      suggestionList.append(item);
-    }
+    const panel = document.getElementById("suggestionsPanel");
+    if (panel) panel.hidden = true;
   }
 
   function renderMessage(message) {
@@ -559,17 +709,39 @@
     const bubble = document.createElement("div");
     bubble.className = "message-bubble";
 
+    if (message.replyTo) {
+      const quote = document.createElement("button");
+      quote.type = "button";
+      quote.className = "message-quote";
+      const quoteName = document.createElement("span");
+      quoteName.className = "message-quote-name";
+      quoteName.textContent = message.replyTo.from === state.id ? "Vous" : (contact ? contact.name : "Contact");
+      const quoteText = document.createElement("span");
+      quoteText.className = "message-quote-text";
+      quoteText.textContent = message.replyTo.preview || "Message";
+      quote.append(quoteName, quoteText);
+      quote.addEventListener("click", () => {
+        const target = messageArea.querySelector('[data-message-id="' + CSS.escape(message.replyTo.id) + '"]');
+        if (target) {
+          target.scrollIntoView({ block: "center", behavior: "smooth" });
+          target.classList.add("message-highlight");
+          setTimeout(() => target.classList.remove("message-highlight"), 1200);
+        }
+      });
+      bubble.append(quote);
+    }
+
     if (message.type === "image") {
       bubble.classList.add("image-bubble");
       const image = document.createElement("img");
       image.className = "message-image";
       image.src = message.content;
-      image.alt = outgoing ? "Photo envoyée" : "Photo reçue";
+      image.alt = outgoing ? "Photo envoy?e" : "Photo re?ue";
       bubble.append(image);
     } else if (message.type === "audio") {
       const label = document.createElement("span");
       label.className = "voice-label";
-      label.textContent = "🎙️ Note vocale";
+      label.textContent = "Note vocale";
       const audio = document.createElement("audio");
       audio.className = "audio-player";
       audio.controls = true;
@@ -580,7 +752,7 @@
           messageId: message.id,
           mediaErrorCode: audio.error ? audio.error.code : null
         });
-        showToast("Cette note vocale ne peut pas être lue par ce navigateur.");
+        showToast("Cette note vocale ne peut pas ?tre lue par ce navigateur.");
       });
       bubble.append(label, audio);
     } else {
@@ -615,25 +787,94 @@
         bubble.append(editForm);
         setTimeout(() => editInput.focus(), 0);
       } else {
+        const emojiInfo = getEmojiOnlyInfo(message.content);
+        if (emojiInfo) {
+          bubble.classList.add("emoji-only", "emoji-only-" + emojiInfo.count);
+        }
         bubble.append(document.createTextNode(message.content));
       }
     }
 
+    const meta = document.createElement("div");
+    meta.className = "message-meta";
     const time = document.createElement("time");
     time.className = "message-time";
     time.dateTime = new Date(message.createdAt).toISOString();
-    time.textContent = formatTime(message.createdAt) + (message.updatedAt ? " · modifié" : "");
-    bubble.append(time);
+    const parts = [formatTime(message.createdAt)];
+    if (message.updatedAt) parts.push("modifi?");
+    time.textContent = parts.join(" ? ");
+    meta.append(time);
+    if (outgoing) {
+      const receipt = document.createElement("span");
+      receipt.className = "message-receipt" + (message.readAt ? " read" : "");
+      receipt.textContent = message.readAt ? "Vu" : "Envoy?";
+      meta.append(receipt);
+    }
+    bubble.append(meta);
     content.append(bubble);
+
+    const reactions = message.reactions && typeof message.reactions === "object" ? message.reactions : null;
+    if (reactions && Object.keys(reactions).length) {
+      const reactionsRow = document.createElement("div");
+      reactionsRow.className = "message-reactions";
+      for (const [emoji, users] of Object.entries(reactions)) {
+        if (!Array.isArray(users) || !users.length) continue;
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "reaction-chip" + (users.includes(state.id) ? " mine" : "");
+        chip.textContent = emoji + " " + users.length;
+        chip.title = users.includes(state.id) ? "Retirer ma r?action" : "R?agir";
+        chip.addEventListener("click", () => toggleReaction(message.id, emoji));
+        reactionsRow.append(chip);
+      }
+      content.append(reactionsRow);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "message-actions";
+
+    const replyBtn = document.createElement("button");
+    replyBtn.type = "button";
+    replyBtn.className = "message-action";
+    replyBtn.textContent = "R?pondre";
+    replyBtn.addEventListener("click", () => {
+      setReplyTo(message.id);
+      if (!isMobileViewport()) messageInput.focus();
+    });
+    actions.append(replyBtn);
+
+    const reactBtn = document.createElement("button");
+    reactBtn.type = "button";
+    reactBtn.className = "message-action";
+    reactBtn.textContent = "??";
+    reactBtn.setAttribute("aria-label", "R?agir");
+    actions.append(reactBtn);
+
+    const reactionBar = document.createElement("div");
+    reactionBar.className = "reaction-bar";
+    reactionBar.hidden = true;
+    for (const emoji of QUICK_REACTIONS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "reaction-bar-btn";
+      btn.textContent = emoji;
+      btn.addEventListener("click", () => {
+        reactionBar.hidden = true;
+        toggleReaction(message.id, emoji);
+      });
+      reactionBar.append(btn);
+    }
+    reactBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      reactionBar.hidden = !reactionBar.hidden;
+    });
+
     if (outgoing && canManageMessage(message)) {
-      const actions = document.createElement("div");
-      actions.className = "message-actions";
       if (message.type === "text") {
         const edit = document.createElement("button");
         edit.type = "button";
         edit.className = "message-action";
         edit.textContent = "Modifier";
-        edit.setAttribute("aria-label", "Modifier ce message");
         edit.addEventListener("click", () => beginMessageEdit(message.id));
         actions.append(edit);
       }
@@ -641,11 +882,22 @@
       remove.type = "button";
       remove.className = "message-action message-delete-action";
       remove.textContent = "Supprimer";
-      remove.setAttribute("aria-label", "Supprimer ce message pour tout le monde");
       remove.addEventListener("click", () => deleteMessage(message.id, remove));
       actions.append(remove);
-      content.append(actions);
     }
+
+    content.append(reactionBar, actions);
+
+    // Long-press to react (mobile)
+    let pressTimer = null;
+    bubble.addEventListener("pointerdown", (event) => {
+      if (event.target.closest("button,a,audio,input,textarea")) return;
+      pressTimer = setTimeout(() => { reactionBar.hidden = false; }, 420);
+    });
+    bubble.addEventListener("pointerup", () => { clearTimeout(pressTimer); });
+    bubble.addEventListener("pointerleave", () => { clearTimeout(pressTimer); });
+    bubble.addEventListener("pointercancel", () => { clearTimeout(pressTimer); });
+
     row.append(avatar, content);
     messageArea.append(row);
   }
@@ -674,8 +926,15 @@
       const empty = document.createElement("div");
       empty.className = "empty-conversation";
       const icon = document.createElement("span");
-      icon.textContent = "✦";
-      empty.append(icon, document.createTextNode("Envoyez un petit bonjour pour commencer."));
+      icon.className = "empty-conversation-icon";
+      icon.textContent = "💬";
+      const title = document.createElement("strong");
+      title.className = "empty-conversation-title";
+      title.textContent = "C’est calme… trop calme.";
+      const text = document.createElement("p");
+      text.className = "empty-conversation-text";
+      text.textContent = "Lance le premier message avant que le silence devienne gênant.";
+      empty.append(icon, title, text);
       messageArea.append(empty);
       return;
     }
@@ -797,7 +1056,11 @@
     if (contact) contact.unreadCount = 0;
     persist();
     render();
-    messageInput.focus();
+    if (!isMobileViewport()) {
+      messageInput.focus();
+    } else {
+      messageArea.scrollTop = messageArea.scrollHeight;
+    }
     await syncConversation(id);
   }
 
@@ -851,15 +1114,19 @@
 
   async function addMessage(type, content) {
     const contact = currentContact();
-    if (!contact || !ready) throw new Error("La conversation n'est pas prête.");
+    if (!contact || !ready) throw new Error("La conversation n'est pas pr?te.");
+    const payload = { to: contact.id, type, content };
+    if (replyToMessageId) payload.replyTo = replyToMessageId;
     const result = await api("/messages", {
       method: "POST",
-      body: JSON.stringify({ to: contact.id, type, content })
+      body: JSON.stringify(payload)
     });
     contact.messages.push(result.message);
+    clearReplyTo();
+    stopTypingPing();
     persist();
     render();
-    messageInput.focus();
+    if (!isMobileViewport()) messageInput.focus();
   }
 
   async function sendFriendRequest(value) {
@@ -1079,6 +1346,7 @@
     if (!voiceRecording) return;
     voiceRecording.active = false;
     clearTimeout(recordingTimeout);
+    hideRecordingUi();
     voiceRecording.processor.disconnect();
     voiceRecording.source.disconnect();
     voiceRecording.silentOutput.disconnect();
@@ -1086,6 +1354,8 @@
     voiceRecording.audioContext.close().catch(() => {});
     voiceRecording = null;
     voiceButton.classList.remove("recording");
+    voiceButton.setAttribute("aria-label", "Enregistrer une note vocale");
+    recordingHint.textContent = "Entr?e pour envoyer";
   }
 
   async function handleExpiredSession(noticeMessage) {
@@ -1152,29 +1422,108 @@
     }
   }
 
+  let avatarEditor = null;
+
+  function drawAvatarCrop() {
+    if (!avatarEditor) return;
+    const ctx = avatarCropCanvas.getContext("2d");
+    if (!ctx) return;
+    const size = avatarCropCanvas.width;
+    const { image, zoom, offsetX, offsetY } = avatarEditor;
+    const baseScale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
+    const scale = baseScale * zoom;
+    const drawW = image.naturalWidth * scale;
+    const drawH = image.naturalHeight * scale;
+    const minX = size - drawW;
+    const minY = size - drawH;
+    avatarEditor.offsetX = Math.min(0, Math.max(minX, offsetX));
+    avatarEditor.offsetY = Math.min(0, Math.max(minY, offsetY));
+    const x = avatarEditor.offsetX;
+    const y = avatarEditor.offsetY;
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = "#11141b";
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(image, x, y, drawW, drawH);
+
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath();
+    ctx.rect(0, 0, size, size);
+    ctx.arc(size / 2, size / 2, size / 2 - 6, 0, Math.PI * 2, true);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(201,244,119,0.95)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function closeAvatarEditor() {
+    if (avatarDialog.open) avatarDialog.close();
+    avatarEditor = null;
+    avatarZoom.value = "100";
+    profilePhotoInput.value = "";
+    myAvatar.disabled = !ready || !connectionAvailable;
+    profilePhotoInput.disabled = !ready || !connectionAvailable;
+  }
+
+  async function openAvatarEditor(file) {
+    const image = await loadImageFile(file);
+    avatarEditor = { image, zoom: 1, offsetX: 0, offsetY: 0, dragging: false, pointerId: null, startX: 0, startY: 0, originX: 0, originY: 0 };
+    avatarZoom.value = "100";
+    const size = avatarCropCanvas.width;
+    const baseScale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
+    const drawW = image.naturalWidth * baseScale;
+    const drawH = image.naturalHeight * baseScale;
+    avatarEditor.offsetX = (size - drawW) / 2;
+    avatarEditor.offsetY = (size - drawH) / 2;
+    drawAvatarCrop();
+    avatarDialog.showModal();
+  }
+
   async function saveProfilePhoto() {
     const file = profilePhotoInput.files && profilePhotoInput.files[0];
     if (!file) return;
     myAvatar.disabled = true;
     profilePhotoInput.disabled = true;
     try {
-      const avatar = await compressImage(file);
+      await openAvatarEditor(file);
+    } catch (error) {
+      console.error("Impossible d'ouvrir la photo de profil.", error);
+      showToast(error.message || "Impossible d'ouvrir cette photo.");
+      profilePhotoInput.value = "";
+      myAvatar.disabled = !ready || !connectionAvailable;
+      profilePhotoInput.disabled = !ready || !connectionAvailable;
+    }
+  }
+
+  async function confirmAvatarCrop() {
+    if (!avatarEditor) return;
+    saveAvatarCrop.disabled = true;
+    try {
+      drawAvatarCrop();
+      // export at display size (320x320) which is enough for avatar and small payload
+      const avatar = avatarCropCanvas.toDataURL("image/jpeg", 0.9);
       const result = await api("/me/avatar", {
         method: "PATCH",
         body: JSON.stringify({ avatar })
       });
       state.avatar = result.avatar;
       renderAvatar(myAvatar, state.name, state.avatar);
+      closeAvatarEditor();
       await syncFriendRequests(false);
-      showToast("Votre photo de profil a été mise à jour.");
+      showToast("Photo de profil mise ? jour.");
     } catch (error) {
       console.error("Impossible de modifier la photo de profil.", error);
       if (error.status === 400 || error.status === 413) showToast(error.message);
       else handleServerFailure(error, "Impossible de modifier votre photo de profil.");
     } finally {
-      profilePhotoInput.value = "";
-      myAvatar.disabled = !ready || !connectionAvailable;
-      profilePhotoInput.disabled = !ready || !connectionAvailable;
+      saveAvatarCrop.disabled = false;
     }
   }
 
@@ -1726,7 +2075,7 @@
     }
   }
 
-  async function compressImage(file) {
+  async function loadImageFile(file) {
     if (!file.type.startsWith("image/")) throw new Error("Choisissez un fichier image.");
     if (file.type === "image/gif" || file.type === "image/svg+xml") {
       throw new Error("Choisissez une photo JPEG, PNG ou WebP.");
@@ -1736,17 +2085,22 @@
       const image = new Image();
       image.src = imageUrl;
       await image.decode();
-      const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("Impossible de traiter cette photo.");
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL("image/jpeg", 0.75);
+      return image;
     } finally {
       URL.revokeObjectURL(imageUrl);
     }
+  }
+
+  async function compressImage(file) {
+    const image = await loadImageFile(file);
+    const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Impossible de traiter cette photo.");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.75);
   }
 
   function encodeVoiceNote(chunks, sourceSampleRate) {
@@ -1805,34 +2159,65 @@
     try {
       audioContext = new AudioContextConstructor();
       if (audioContext.state === "suspended") await audioContext.resume();
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
+      const constraints = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (constraintError) {
+        if (constraintError && (constraintError.name === "OverconstrainedError" || constraintError.name === "ConstraintNotSatisfiedError")) {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        } else {
+          throw constraintError;
+        }
+      }
       const source = audioContext.createMediaStreamSource(stream);
       const processor = audioContext.createScriptProcessor(4096, 1, 1);
       const silentOutput = audioContext.createGain();
       silentOutput.gain.value = 0;
-      const session = { audioContext, stream, source, processor, silentOutput, chunks: [], active: true };
+      const session = { audioContext, stream, source, processor, silentOutput, chunks: [], active: true, startedAt: Date.now(), level: 0 };
       processor.addEventListener("audioprocess", (event) => {
-        if (session.active) session.chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+        if (!session.active) return;
+        const input = event.inputBuffer.getChannelData(0);
+        session.chunks.push(new Float32Array(input));
+        let sum = 0;
+        for (let i = 0; i < input.length; i += 16) sum += Math.abs(input[i]);
+        const instant = sum / Math.ceil(input.length / 16);
+        session.level = session.level * 0.75 + instant * 0.25;
       });
       source.connect(processor);
       processor.connect(silentOutput);
       silentOutput.connect(audioContext.destination);
       voiceRecording = session;
       voiceButton.classList.add("recording");
-      voiceButton.setAttribute("aria-label", "Arrêter l'enregistrement");
-      recordingHint.textContent = "Enregistrement… cliquez sur le micro pour terminer (20 s max)";
+      voiceButton.setAttribute("aria-label", "Arr?ter l'enregistrement");
+      recordingHint.textContent = "Touchez le micro pour arr?ter";
+      try { showRecordingUi(); } catch (uiError) { console.warn("UI enregistrement indisponible.", uiError); }
       recordingTimeout = setTimeout(stopRecording, 20000);
     } catch (error) {
+      clearTimeout(recordingTimeout);
+      try { hideRecordingUi(); } catch (uiError) { /* ignore */ }
+      voiceButton.classList.remove("recording");
+      voiceButton.setAttribute("aria-label", "Enregistrer une note vocale");
+      recordingHint.textContent = "Entr?e pour envoyer";
       if (stream) stream.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== "closed") {
         audioContext.close().catch((closeError) => console.warn("Impossible de fermer l'enregistreur vocal.", closeError));
       }
-      console.error("Impossible d'accéder au microphone.", error);
-      showToast(error.name === "NotAllowedError"
-        ? "Autorisez l'accès au microphone pour enregistrer une note vocale."
-        : "Impossible de démarrer l'enregistrement vocal.");
+      voiceRecording = null;
+      console.error("Impossible d'acc?der au microphone.", error);
+      const name = error && error.name ? error.name : "";
+      let message = "Impossible de d?marrer l'enregistrement vocal.";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        message = "Autorisez l'acc?s au microphone pour enregistrer une note vocale.";
+      } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+        message = "Aucun micro d?tect? sur cet appareil.";
+      } else if (name === "NotReadableError" || name === "TrackStartError") {
+        message = "Le micro est d?j? utilis? par une autre application.";
+      } else if (name === "SecurityError") {
+        message = "L'acc?s au micro est bloqu? par le navigateur (HTTPS requis).";
+      } else if (error && error.message) {
+        message = "Impossible de d?marrer l'enregistrement vocal (" + error.message + ").";
+      }
+      showToast(message);
     }
   }
 
@@ -1848,18 +2233,19 @@
     session.stream.getTracks().forEach((track) => track.stop());
     voiceButton.classList.remove("recording");
     voiceButton.setAttribute("aria-label", "Enregistrer une note vocale");
-    recordingHint.textContent = "Entrée pour envoyer · Maj + Entrée pour aller à la ligne";
+    hideRecordingUi();
+    recordingHint.textContent = "Entr?e pour envoyer";
     const blob = encodeVoiceNote(session.chunks, session.audioContext.sampleRate);
     session.chunks = [];
     session.audioContext.close().catch((error) => console.warn("Impossible de fermer l'enregistreur vocal.", error));
     if (!blob || blob.size <= 44) {
-      showToast("Aucun son n’a été enregistré. Réessayez.");
+      showToast("Aucun son n'a ?t? enregistr?. R?essayez.");
       return;
     }
     const reader = new FileReader();
     reader.addEventListener("load", async () => {
       try {
-        if (typeof reader.result !== "string") throw new Error("Impossible de préparer la note vocale.");
+        if (typeof reader.result !== "string") throw new Error("Impossible de pr?parer la note vocale.");
         await addMessage("audio", reader.result);
       } catch (error) {
         const contact = currentContact();
@@ -1867,7 +2253,7 @@
         else handleServerFailure(error, "Impossible d'envoyer cette note vocale.");
       }
     });
-    reader.addEventListener("error", () => showToast("Impossible de préparer la note vocale."));
+    reader.addEventListener("error", () => showToast("Impossible de pr?parer la note vocale."));
     reader.readAsDataURL(blob);
   }
 
@@ -1956,6 +2342,76 @@
   });
   myAvatar.addEventListener("click", () => profilePhotoInput.click());
   profilePhotoInput.addEventListener("change", saveProfilePhoto);
+
+  function getAvatarPointerPos(event) {
+    const rect = avatarCropCanvas.getBoundingClientRect();
+    const scaleX = avatarCropCanvas.width / rect.width;
+    const scaleY = avatarCropCanvas.height / rect.height;
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY
+    };
+  }
+
+  avatarCropCanvas.addEventListener("pointerdown", (event) => {
+    if (!avatarEditor) return;
+    const pos = getAvatarPointerPos(event);
+    avatarEditor.dragging = true;
+    avatarEditor.pointerId = event.pointerId;
+    avatarEditor.startX = pos.x;
+    avatarEditor.startY = pos.y;
+    avatarEditor.originX = avatarEditor.offsetX;
+    avatarEditor.originY = avatarEditor.offsetY;
+    avatarCropCanvas.classList.add("dragging");
+    avatarCropCanvas.setPointerCapture(event.pointerId);
+  });
+  avatarCropCanvas.addEventListener("pointermove", (event) => {
+    if (!avatarEditor || !avatarEditor.dragging || avatarEditor.pointerId !== event.pointerId) return;
+    const pos = getAvatarPointerPos(event);
+    avatarEditor.offsetX = avatarEditor.originX + (pos.x - avatarEditor.startX);
+    avatarEditor.offsetY = avatarEditor.originY + (pos.y - avatarEditor.startY);
+    drawAvatarCrop();
+  });
+  function endAvatarDrag(event) {
+    if (!avatarEditor || avatarEditor.pointerId !== event.pointerId) return;
+    avatarEditor.dragging = false;
+    avatarEditor.pointerId = null;
+    avatarCropCanvas.classList.remove("dragging");
+  }
+  avatarCropCanvas.addEventListener("pointerup", endAvatarDrag);
+  avatarCropCanvas.addEventListener("pointercancel", endAvatarDrag);
+
+  avatarZoom.addEventListener("input", () => {
+    if (!avatarEditor) return;
+    const previousZoom = avatarEditor.zoom;
+    const nextZoom = Number(avatarZoom.value) / 100;
+    const size = avatarCropCanvas.width;
+    const baseScale = Math.max(size / avatarEditor.image.naturalWidth, size / avatarEditor.image.naturalHeight);
+    const prevScale = baseScale * previousZoom;
+    const nextScale = baseScale * nextZoom;
+    const drawWPrev = avatarEditor.image.naturalWidth * prevScale;
+    const drawHPrev = avatarEditor.image.naturalHeight * prevScale;
+    const drawWNext = avatarEditor.image.naturalWidth * nextScale;
+    const drawHNext = avatarEditor.image.naturalHeight * nextScale;
+    // keep center stable while zooming
+    const centerX = (size / 2 - avatarEditor.offsetX) / drawWPrev;
+    const centerY = (size / 2 - avatarEditor.offsetY) / drawHPrev;
+    avatarEditor.zoom = nextZoom;
+    avatarEditor.offsetX = size / 2 - centerX * drawWNext;
+    avatarEditor.offsetY = size / 2 - centerY * drawHNext;
+    drawAvatarCrop();
+  });
+
+  saveAvatarCrop.addEventListener("click", confirmAvatarCrop);
+  cancelAvatarCrop.addEventListener("click", closeAvatarEditor);
+  closeAvatarDialogBtn.addEventListener("click", closeAvatarEditor);
+  avatarDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeAvatarEditor();
+  });
+  avatarDialog.addEventListener("click", (event) => {
+    if (event.target === avatarDialog) closeAvatarEditor();
+  });
   profileNameInput.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeProfileNameEditor();
   });
@@ -2023,27 +2479,157 @@
       photoInput.value = "";
     }
   });
-  document.getElementById("emojiButton").addEventListener("click", () => {
-    emojiPicker.hidden = !emojiPicker.hidden;
-  });
-  for (const emoji of EMOJIS) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "emoji-choice";
-    button.textContent = emoji;
-    button.setAttribute("aria-label", emoji);
-    button.addEventListener("click", () => {
+  function buildEmojiPicker() {
+    emojiPicker.replaceChildren();
+    emojiPicker.classList.add("emoji-picker-panel");
+
+    const searchWrap = document.createElement("div");
+    searchWrap.className = "emoji-search-wrap";
+    const searchInput = document.createElement("input");
+    searchInput.type = "search";
+    searchInput.className = "emoji-search";
+    searchInput.placeholder = "Rechercher un emoji";
+    searchInput.setAttribute("aria-label", "Rechercher un emoji");
+    searchWrap.append(searchInput);
+
+    const tabs = document.createElement("div");
+    tabs.className = "emoji-tabs";
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Catégories d’emojis");
+
+    const panelsWrap = document.createElement("div");
+    panelsWrap.className = "emoji-panels";
+
+    function insertEmoji(emoji) {
       const start = messageInput.selectionStart;
       const end = messageInput.selectionEnd;
       messageInput.setRangeText(emoji, start, end, "end");
       messageInput.focus();
       emojiPicker.hidden = true;
       messageInput.dispatchEvent(new Event("input"));
+    }
+
+    function makeGrid(items) {
+      const grid = document.createElement("div");
+      grid.className = "emoji-grid";
+      for (const emoji of items) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "emoji-choice";
+        button.textContent = emoji;
+        button.setAttribute("aria-label", emoji);
+        button.addEventListener("click", () => insertEmoji(emoji));
+        grid.append(button);
+      }
+      return grid;
+    }
+
+    const searchPanel = document.createElement("div");
+    searchPanel.className = "emoji-panel emoji-search-results";
+    searchPanel.hidden = true;
+    panelsWrap.append(searchPanel);
+
+    EMOJI_GROUPS.forEach((group, index) => {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "emoji-tab" + (index === 0 ? " active" : "");
+      tab.dataset.group = group.id;
+      tab.textContent = group.icon;
+      tab.title = group.name;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", index === 0 ? "true" : "false");
+      tab.setAttribute("aria-label", group.name);
+      tabs.append(tab);
+
+      const panel = document.createElement("div");
+      panel.className = "emoji-panel";
+      panel.dataset.group = group.id;
+      panel.hidden = index !== 0;
+      panel.setAttribute("role", "tabpanel");
+      panel.append(makeGrid(group.items));
+      panelsWrap.append(panel);
     });
-    emojiPicker.append(button);
+
+    function showGroup(groupId) {
+      searchPanel.hidden = true;
+      tabs.hidden = false;
+      tabs.querySelectorAll(".emoji-tab").forEach((btn) => {
+        const active = btn.dataset.group === groupId;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      panelsWrap.querySelectorAll(".emoji-panel[data-group]").forEach((panel) => {
+        panel.hidden = panel.dataset.group !== groupId;
+      });
+      const activePanel = panelsWrap.querySelector('.emoji-panel[data-group="' + groupId + '"]');
+      if (activePanel) activePanel.scrollTop = 0;
+    }
+
+    tabs.addEventListener("click", (event) => {
+      const tab = event.target.closest(".emoji-tab");
+      if (!tab) return;
+      searchInput.value = "";
+      showGroup(tab.dataset.group);
+    });
+
+    const allEmojis = Array.from(new Set(EMOJI_GROUPS.flatMap((group) => group.items)));
+    searchInput.addEventListener("input", () => {
+      const query = searchInput.value.trim().toLowerCase();
+      if (!query) {
+        const activeTab = tabs.querySelector(".emoji-tab.active");
+        showGroup(activeTab ? activeTab.dataset.group : EMOJI_GROUPS[0].id);
+        return;
+      }
+      tabs.hidden = true;
+      panelsWrap.querySelectorAll(".emoji-panel[data-group]").forEach((panel) => { panel.hidden = true; });
+      searchPanel.hidden = false;
+      searchPanel.replaceChildren();
+      // Simple name-less filter: match by the emoji itself is not useful; show all when query is generic.
+      // We keep a small keyword map for common searches, otherwise show a helpful message.
+      const KEYWORDS = {
+        coeur:"❤️",heart:"❤️",love:"❤️",amour:"❤️",bisou:"😘",kiss:"😘",triste:"😢",sad:"😢",pleure:"😭",cry:"😭",rire:"😂",lol:"😂",mdr:"😂",laugh:"😂",colere:"😡",angry:"😡",fete:"🎉",party:"🎉",feu:"🔥",fire:"🔥",ok:"👌",top:"👍",bravo:"👏",merci:"🙏",priere:"🙏",chat:"🐱",cat:"🐱",chien:"🐶",dog:"🐶",pizza:"🍕",cafe:"☕",biere:"🍺",voiture:"🚗",car:"🚗",avion:"✈️",musique:"🎵",music:"🎵",sport:"⚽",football:"⚽",drapeau:"🏁",flag:"🏁"
+      };
+      const matched = [];
+      for (const [key, emoji] of Object.entries(KEYWORDS)) {
+        if (key.includes(query) && allEmojis.includes(emoji) && !matched.includes(emoji)) matched.push(emoji);
+      }
+      // Also include direct emoji match (user pastes emoji)
+      for (const emoji of allEmojis) {
+        if (emoji.includes(query) && !matched.includes(emoji)) matched.push(emoji);
+      }
+      const result = matched.length ? matched : allEmojis;
+      searchPanel.append(makeGrid(result.slice(0, 200)));
+      searchPanel.scrollTop = 0;
+    });
+
+    emojiPicker.append(searchWrap, tabs, panelsWrap);
+
+    // Reset search when reopening
+    emojiPicker._resetEmojiSearch = () => {
+      searchInput.value = "";
+      const activeTab = tabs.querySelector(".emoji-tab.active");
+      showGroup(activeTab ? activeTab.dataset.group : EMOJI_GROUPS[0].id);
+    };
   }
+
+  document.getElementById("cancelReply").addEventListener("click", clearReplyTo);
+  messageInput.addEventListener("input", () => {
+    if (messageInput.value.trim()) scheduleTypingPing(); else stopTypingPing();
+  });
+  messageInput.addEventListener("blur", () => { stopTypingPing(); });
+
+  const emojiButton = document.getElementById("emojiButton");
+  emojiButton.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    emojiPicker.hidden = !emojiPicker.hidden;
+    if (!emojiPicker.hidden && typeof emojiPicker._resetEmojiSearch === "function") {
+      emojiPicker._resetEmojiSearch();
+    }
+  });
+  buildEmojiPicker();
   document.addEventListener("click", (event) => {
-    if (!emojiPicker.hidden && !emojiPicker.contains(event.target) && event.target !== document.getElementById("emojiButton")) {
+    if (!emojiPicker.hidden && !emojiPicker.contains(event.target) && !emojiButton.contains(event.target)) {
       emojiPicker.hidden = true;
     }
   });

@@ -72,7 +72,7 @@
             <input id="contactId" name="contactId" placeholder="CH-AB12CD" maxlength="9" autocomplete="off" spellcheck="false" required>
             <button type="submit" class="add-button" aria-label="Envoyer une demande d’amitié" title="Envoyer une demande">+</button>
           </div>
-          <p class="form-feedback" id="formFeedback" aria-live="polite">Par identifiant CH-XXXXXX.</p>
+          <p class="form-feedback" id="formFeedback" aria-live="polite"></p>
         </form>
 
         <section class="suggestions-panel" id="suggestionsPanel" aria-label="Suggestions d’amis">
@@ -95,20 +95,33 @@
           <div class="welcome-art" aria-hidden="true">
             <div class="art-orbit orbit-one"></div>
             <div class="art-orbit orbit-two"></div>
-            <div class="art-bubble bubble-back"><span>✨</span></div>
+            <div class="art-blob"></div>
+            <div class="art-bubble bubble-back"><span>💬</span></div>
             <div class="art-bubble bubble-front">
-              <svg viewBox="0 0 64 64" fill="none"><path d="M12 43 15 33A22 22 0 1 1 25 46l-13 3v-6Z" fill="currentColor"/><path d="M25 29h.1M33 29h.1M41 29h.1" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
+              <svg class="mascot-face" viewBox="0 0 64 64" fill="none">
+                <path d="M12 43 15 33A22 22 0 1 1 25 46l-13 3v-6Z" fill="currentColor"/>
+                <circle cx="26" cy="28" r="3.2" fill="#1a1d14"/>
+                <circle cx="38" cy="28" r="3.2" fill="#1a1d14"/>
+                <circle cx="27.2" cy="26.8" r="1.1" fill="#fff"/>
+                <circle cx="39.2" cy="26.8" r="1.1" fill="#fff"/>
+                <path d="M26 38c2.2 3 5 4.5 8 4.5s5.8-1.5 8-4.5" stroke="#1a1d14" stroke-width="2.4" stroke-linecap="round"/>
+                <path d="M31 39.5c.8 2 2 3 3.2 3s2.4-1 3.2-3" fill="#ff8fb1"/>
+              </svg>
             </div>
-            <span class="sparkle sparkle-one">✦</span><span class="sparkle sparkle-two">✳</span>
+            <span class="floaty floaty-one">🥨</span>
+            <span class="floaty floaty-two">✨</span>
+            <span class="floaty floaty-three">🫠</span>
+            <span class="sparkle sparkle-one">✦</span>
+            <span class="sparkle sparkle-two">✳</span>
           </div>
-          <p class="eyebrow">MESSAGERIE PRIVÉE</p>
-          <h1>Discutez en privé,<br>simplement<span>.</span></h1>
-          <p class="welcome-copy">Ajoutez vos proches avec leur identifiant CH-XXXXXX. Échangez messages, photos et vocaux après acceptation.</p>
-          <button class="welcome-cta" id="welcomeAddButton" type="button">Ajouter un ami <span>↗</span></button>
+          <p class="eyebrow">ZONE OFFICIELLE DE BAVARDAGE</p>
+          <h1>Ici, on papote.<br>Beaucoup. <span>Trop.</span></h1>
+          <p class="welcome-copy">Ajoute tes amis avec leur code <strong>CH-XXXXXX</strong>, puis envoie messages, photos et vocaux.</p>
+          <button class="welcome-cta" id="welcomeAddButton" type="button">Trouver un partenaire de blabla <span>💬</span></button>
           <div class="feature-list">
-            <span><i>✓</i> Messages privés</span>
+            <span><i>✓</i> Privé</span>
             <span><i>✓</i> Photos & vocaux</span>
-            <span><i>✓</i> Édition 20 min</span>
+            <span><i>✓</i> Modif. 20 min</span>
           </div>
         </div>
 
@@ -127,6 +140,13 @@
 
           <form class="composer" id="composer">
             <div class="emoji-picker" id="emojiPicker" hidden></div>
+            <div class="reply-preview" id="replyPreview" hidden>
+              <div class="reply-preview-copy">
+                <span class="reply-preview-label">R?ponse ? <strong id="replyPreviewName"></strong></span>
+                <span class="reply-preview-text" id="replyPreviewText"></span>
+              </div>
+              <button class="reply-preview-close" id="cancelReply" type="button" aria-label="Annuler la r?ponse">?</button>
+            </div>
             <div class="composer-tools">
               <button class="tool-button" id="photoButton" type="button" title="Envoyer une photo" aria-label="Envoyer une photo">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-4 5 6"/></svg>
@@ -145,7 +165,13 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/><path d="M9.7 13.3 14 9"/></svg>
             </button>
           </form>
-          <p class="composer-note" id="recordingHint">Entrée : envoyer · Maj+Entrée : nouvelle ligne</p>
+          <div class="recording-status" id="recordingStatus" hidden aria-live="polite">
+            <span class="recording-dot" aria-hidden="true"></span>
+            <span class="recording-label">Enregistrement</span>
+            <span class="recording-time" id="recordingTime">0:00 / 0:20</span>
+            <div class="recording-meter" aria-hidden="true"><span class="recording-meter-fill" id="recordingMeterFill"></span></div>
+          </div>
+          <p class="composer-note" id="recordingHint">Entrée pour envoyer</p>
         </div>
       </section>
     </main>
@@ -160,7 +186,7 @@
 
         <div id="registerView">
           <h2 id="onboardingTitle">Nouveau compte</h2>
-          <p class="onboarding-intro" id="onboardingIntro">Un identifiant CH-XXXXXX et un mot de passe pour garder votre compte sur tout appareil.</p>
+          <p class="onboarding-intro" id="onboardingIntro">Crée ton compte en 10 secondes.</p>
           <form id="onboardingForm">
             <label for="onboardingName">Prénom</label>
             <input id="onboardingName" name="firstName" type="text" maxlength="24" autocomplete="nickname" placeholder="Ex. Camille" required autofocus>
@@ -171,12 +197,12 @@
             <p class="onboarding-feedback" id="onboardingFeedback" role="alert" hidden></p>
             <button class="onboarding-submit" id="onboardingSubmit" type="submit">Créer mon compte</button>
           </form>
-          <p class="onboarding-privacy">Prénom et identifiant publics · Photo visible uniquement par vos amis.</p>
+          <p class="onboarding-privacy">Photo visible seulement par tes amis.</p>
         </div>
 
         <div id="accountCreatedView" hidden>
           <h2>Compte prêt</h2>
-          <p class="onboarding-intro">Notez ces accès pour vous reconnecter depuis tout appareil.</p>
+          <p class="onboarding-intro">Note bien ces accès pour te reconnecter.</p>
           <div class="secret-box">
             <span class="secret-box-label">Identifiant</span>
             <div class="secret-box-row">
@@ -185,19 +211,19 @@
             </div>
           </div>
           <div class="secret-box">
-            <span class="secret-box-label">Clé de secours (si mot de passe oublié)</span>
+            <span class="secret-box-label">Clé de secours</span>
             <div class="secret-box-row">
               <code class="secret-box-value" id="createdRecoveryKey"></code>
               <button class="secret-copy-button" id="copyCreatedRecoveryKey" type="button">Copier</button>
             </div>
           </div>
-          <p class="onboarding-privacy">Clé affichée une seule fois.</p>
+          <p class="onboarding-privacy">Affichée une seule fois.</p>
           <button class="onboarding-submit auth-full-button" id="finishCreatedAccount" type="button">Commencer</button>
         </div>
 
         <div id="loginView" hidden>
           <h2>Connexion</h2>
-          <p class="onboarding-intro">1 appareil connecté à la fois. Déconnectez l’ancien si besoin.</p>
+          <p class="onboarding-intro">Un seul appareil connecté à la fois.</p>
           <form id="loginForm">
             <label for="loginId">Identifiant</label>
             <input id="loginId" name="username" type="text" maxlength="9" autocomplete="username" placeholder="CH-AB12CD" spellcheck="false" required>
@@ -211,7 +237,7 @@
 
         <div id="recoverView" hidden>
           <h2>Récupération</h2>
-          <p class="onboarding-intro">Définissez un nouveau mot de passe avec votre clé de secours.</p>
+          <p class="onboarding-intro">Nouveau mot de passe avec ta clé de secours.</p>
           <form id="recoverForm">
             <label for="recoverId">Identifiant</label>
             <input id="recoverId" name="username" type="text" maxlength="9" autocomplete="username" placeholder="CH-AB12CD" spellcheck="false" required>
@@ -223,6 +249,28 @@
             <button class="onboarding-submit" id="recoverSubmit" type="submit">Valider et connecter</button>
           </form>
           <button class="auth-link-button" id="backToLoginView" type="button">← Retour</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="onboarding-dialog avatar-dialog" id="avatarDialog" aria-labelledby="avatarDialogTitle">
+      <div class="onboarding-card avatar-card">
+        <div class="account-dialog-header">
+          <div>
+            <p class="onboarding-eyebrow">PHOTO</p>
+            <h2 id="avatarDialogTitle">Recadrer la photo</h2>
+          </div>
+          <button class="account-close-button" id="closeAvatarDialog" type="button" aria-label="Fermer">×</button>
+        </div>
+        <p class="onboarding-intro avatar-intro">Déplace et zoome pour choisir la zone.</p>
+        <div class="avatar-crop-stage" id="avatarCropStage">
+          <canvas class="avatar-crop-canvas" id="avatarCropCanvas" width="320" height="320" aria-label="Aperçu du recadrage"></canvas>
+        </div>
+        <label class="avatar-zoom-label" for="avatarZoom">Zoom</label>
+        <input class="avatar-zoom" id="avatarZoom" type="range" min="100" max="300" value="100">
+        <div class="avatar-actions">
+          <button class="account-secondary-button" id="cancelAvatarCrop" type="button">Annuler</button>
+          <button class="onboarding-submit avatar-save-button" id="saveAvatarCrop" type="button">Enregistrer</button>
         </div>
       </div>
     </dialog>
@@ -248,7 +296,7 @@
         <p class="account-status-banner" id="accountSecurityStatus"></p>
 
         <div class="secret-box" id="accountActiveDeviceBox">
-          <span class="secret-box-label">Appareil connecté (1 à la fois)</span>
+          <span class="secret-box-label">Appareil connecté</span>
           <span class="account-device-value" id="accountActiveDevice">Navigateur actuel</span>
         </div>
 
@@ -270,7 +318,7 @@
           <h3 class="account-section-title">Clé de secours</h3>
           <form class="account-section-form" id="regenerateRecoveryForm">
             <label for="regenerateRecoveryPassword">Mot de passe actuel</label>
-            <input id="regenerateRecoveryPassword" type="password" maxlength="128" autocomplete="current-password" placeholder="Confirmez pour remplacer la clé" required>
+            <input id="regenerateRecoveryPassword" type="password" maxlength="128" autocomplete="current-password" placeholder="Mot de passe actuel" required>
             <p class="onboarding-feedback" id="regenerateRecoveryFeedback" role="alert" hidden></p>
             <button class="account-secondary-button" id="regenerateRecoverySubmit" type="submit">Générer une nouvelle clé</button>
           </form>
