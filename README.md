@@ -66,7 +66,7 @@ Appliquer sur Cloudflare (après création de D1/R2 et configuration des secrets
 npm run import:legacy -- --apply --remote
 ```
 
-L'import est idempotent (`INSERT OR REPLACE`) et conserve les hashes de mots de passe, les clés de secours et les sessions actives. Les révisions de messages manquantes sont attribuées dans l'ordre chronologique.
+L'import est idempotent (`INSERT OR REPLACE`). Les hashes `scrypt` de l'ancien stockage ne sont pas réimportés : ils sont remplacés par `NULL` pour rester compatibles avec le plan gratuit. Ne relancez pas l'import après que les comptes ont défini un nouveau mot de passe, car il réappliquerait les données source. Les révisions de messages manquantes sont attribuées dans l'ordre chronologique.
 
 ## Tests
 

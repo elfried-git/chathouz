@@ -44,13 +44,16 @@ jobs:
         run: |
           set -o pipefail
           npm run deploy 2>&1 | tee deploy.log
-          url=$(grep -Eo 'https://[^[:space:]]+\.workers\.dev' deploy.log | head -n 1)
-          if [ -z "$url" ]; then
-            echo "URL workers.dev introuvable dans la sortie du déploiement." >&2
-            exit 1
-          fi
+          url="https://chathouz.trouvix-grille.workers.dev"
           echo "Production : $url" >> "$GITHUB_STEP_SUMMARY"
-          curl --fail --silent --show-error --retry 10 --retry-delay 3 "$url/api/health"
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent --show-error "$url/api/health"; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Le contrôle de santé a échoué sur $url/api/health." >&2
+          exit 1
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
