@@ -4092,6 +4092,130 @@ svg {
     width: 40px;
     height: 40px;
   }
+
+  /* Lisibilité mobile : texte plus grand, grilles inchangées. */
+  .profile-info strong,
+  .contact-text strong {
+    font-size: 17px;
+  }
+
+  .message-bubble {
+    font-size: 17px;
+    line-height: 1.62;
+  }
+
+  .chat-person strong {
+    font-size: 18px;
+  }
+
+  .welcome-copy,
+  .home-friend-card strong,
+  .home-add-form input {
+    font-size: 16px;
+  }
+
+  .composer textarea {
+    font-size: 16.5px;
+  }
+
+  .request-copy strong,
+  .suggestion-copy strong,
+  .home-recent-copy strong,
+  .onboarding-intro,
+  .account-section-title {
+    font-size: 15.5px;
+  }
+
+  .empty-contacts,
+  .add-contact label,
+  .welcome-cta,
+  .home-secondary-button,
+  .empty-conversation-text,
+  .onboarding-submit {
+    font-size: 15px;
+  }
+
+  .secret-box-value,
+  .account-device-value,
+  .account-secondary-button,
+  .account-danger-button {
+    font-size: 14.5px;
+  }
+
+  .my-code,
+  .profile-security-button,
+  .profile-logout-button,
+  .contact-text > span,
+  .form-feedback,
+  .request-action,
+  .suggestion-empty,
+  .home-friend-preview,
+  .home-recent-copy > span,
+  .home-empty-state,
+  .home-card-copy,
+  .home-add-button,
+  .home-own-code code,
+  .message-action,
+  .message-edit-buttons button,
+  .recording-status,
+  .toast,
+  .auth-tab,
+  .auth-link-button {
+    font-size: 14px;
+  }
+
+  .contact-text > span {
+    line-height: 1.45;
+  }
+
+  .request-copy span,
+  .suggestion-details,
+  .onboarding-card label,
+  .onboarding-feedback,
+  .account-status-banner,
+  .secret-box-label {
+    font-size: 13.5px;
+  }
+
+  .profile-info > span,
+  .contact-text .contact-presence,
+  .chat-person .chat-presence,
+  .sidebar-footer,
+  .recording-time,
+  .secret-copy-button {
+    font-size: 13px;
+  }
+
+  .home-online-chip,
+  .voice-duration,
+  .voice-speed,
+  .onboarding-privacy {
+    font-size: 12.5px;
+  }
+
+  .contact-text .contact-presence.online,
+  .chat-person .chat-presence.online,
+  .contact-time,
+  .suggestion-id,
+  .eyebrow,
+  .home-friend-presence,
+  .home-friend-foot time,
+  .home-card-kicker,
+  .home-own-code-label,
+  .home-footnote,
+  #chatId,
+  .message-time,
+  .message-bubble.emoji-only .message-time,
+  .day-label,
+  .composer-note,
+  .section-heading,
+  .contact-count {
+    font-size: 12px;
+  }
+
+  .unread-count {
+    font-size: 12px !important;
+  }
 }
 
 @media (max-width: 420px) {
