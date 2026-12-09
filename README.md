@@ -15,7 +15,7 @@ Les messages restent accessibles par REST : le WebSocket n'est qu'une accéléra
 ## Prérequis
 
 - Node.js 20 ou plus récent ;
-- un compte Cloudflare avec le plan **Workers Paid** (Durable Objects et CPU nécessaire à scrypt) ;
+- un compte Cloudflare sur le plan **Workers Free** (Durable Objects SQLite et D1 inclus) ;
 - Wrangler authentifié pour le déploiement : `npx wrangler login`.
 
 ## Lancer en local
@@ -148,6 +148,7 @@ Les secrets runtime (`REALTIME_TICKET_SECRET`, `MEDIA_SIGNING_SECRET`) se config
 - R2 reste privé : seules les URLs signées (7 jours) donnent accès aux médias.
 - L'interface plafonne les messages texte à 2 000 caractères ; les photos sont compressées côté navigateur.
 - Les messages peuvent être modifiés ou supprimés pendant 20 minutes.
+- Les mots de passe sont hachés avec PBKDF2-SHA256 (WebCrypto, 25 000 itérations) pour tenir dans le budget CPU du plan gratuit. Ce réglage est plus faible que les recommandations actuelles ; les anciens hashes `scrypt` ont été désactivés à la migration, leurs titulaires doivent se reconnecter avec leur session existante ou leur clé de récupération.
 - Ce projet n'est pas chiffré de bout en bout : les données sont lisibles par l'opérateur Cloudflare et dans D1/R2.
 
 ## Branches

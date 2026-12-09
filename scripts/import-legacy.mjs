@@ -93,6 +93,7 @@ async function main() {
   const report = {
     source: STORE_PATH,
     users: 0,
+    legacyPasswords: 0,
     sessions: 0,
     messages: 0,
     friends: 0,
@@ -122,6 +123,11 @@ async function main() {
     }
     const onboarding = user.onboardingComplete === true || Boolean(user.name && String(user.name).trim());
     const blocked = user.lastBlockedAttempt || user.lastBlocked || null;
+    const legacyPassword = typeof user.passwordHash === "string" && user.passwordHash.startsWith("scrypt$");
+    if (legacyPassword) {
+      report.legacyPasswords += 1;
+      warnings.push("Mot de passe legacy désactivé pour " + id + " (clé de récupération requise).");
+    }
     statements.push(
       "INSERT OR REPLACE INTO users (id, created_at, name, onboarding_complete, password_hash, recovery_key_hash, " +
       "avatar_key, avatar_version, last_blocked_at, last_blocked_device, pending_alert_at, pending_alert_device) VALUES (" +
@@ -130,7 +136,7 @@ async function main() {
         quote(user.createdAt || new Date().toISOString()),
         quote(typeof user.name === "string" && user.name.trim() ? user.name.trim() : null),
         onboarding ? "1" : "0",
-        quote(user.passwordHash || null),
+        quote(legacyPassword ? null : user.passwordHash || null),
         quote(user.recoveryKeyHash || null),
         quote(avatarKey),
         quote(avatarVersion),

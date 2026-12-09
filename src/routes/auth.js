@@ -108,6 +108,12 @@ export async function handleAuthRoute(request, env, ctx, url) {
 
     await assertAuthAllowed(env, id);
     const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();
+    if (user && !user.password_hash && user.recovery_key_hash) {
+      throw new HttpError(
+        403,
+        "Ce compte utilise encore un ancien mot de passe. Utilisez votre clé de récupération pour en définir un nouveau, ou faites-le depuis votre profil si vous êtes déjà connecté."
+      );
+    }
     const valid = user && user.password_hash ? await verifyPassword(body.password, user.password_hash) : false;
     if (!valid) {
       await recordAuthFailure(env, id);

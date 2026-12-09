@@ -16,10 +16,15 @@ import { normalizeWaveform, validateMessage, validateName, validateReactionEmoji
 describe("mots de passe et clés", () => {
   it("hache et vérifie un mot de passe", async () => {
     const hash = await hashPassword("secret-du-tests");
-    expect(hash.startsWith("scrypt$")).toBe(true);
+    expect(hash.startsWith("pbkdf2-sha256$")).toBe(true);
     expect(await verifyPassword("secret-du-tests", hash)).toBe(true);
     expect(await verifyPassword("mauvais", hash)).toBe(false);
     expect(await verifyPassword("secret-du-tests", "invalide")).toBe(false);
+  });
+
+  it("refuse les anciens hashes scrypt et les paramètres invalides", async () => {
+    expect(await verifyPassword("secret-du-tests", "scrypt$aa$bb")).toBe(false);
+    expect(await verifyPassword("secret-du-tests", "pbkdf2-sha256$999999$aa$bb")).toBe(false);
   });
 
   it("génère une clé de récupération normalisable", () => {

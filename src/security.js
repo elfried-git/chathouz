@@ -4,7 +4,6 @@ import {
   randomBytes,
   randomInt,
   randomUUID,
-  scrypt,
   timingSafeEqual
 } from "node:crypto";
 import { Buffer } from "node:buffer";
@@ -18,6 +17,38 @@ export const MAX_AUTH_ATTEMPTS = 5;
 export const SESSION_LIVE_WINDOW_MS = 45 * 1000;
 export const PRESENCE_TIMEOUT_MS = 30 * 1000;
 export const USER_ID_PATTERN = /^CH-[A-Z0-9]{6}$/;
+
+const PASSWORD_HASH_PREFIX = "pbkdf2-sha256";
+const PASSWORD_ITERATIONS = 25_000;
+const PASSWORD_SALT_BYTES = 16;
+const PASSWORD_KEY_BYTES = 32;
+const MAX_PASSWORD_ITERATIONS = 200_000;
+const passwordEncoder = new TextEncoder();
+
+function bytesToHex(value) {
+  return Array.from(new Uint8Array(value), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function hexToBytes(value) {
+  if (typeof value !== "string" || !/^[0-9a-f]+$/i.test(value) || value.length % 2 !== 0) return null;
+  return new Uint8Array(value.match(/.{2}/g).map((byte) => Number.parseInt(byte, 16)));
+}
+
+async function derivePassword(password, salt, iterations, length) {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    passwordEncoder.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    key,
+    length * 8
+  );
+  return new Uint8Array(bits);
+}
 
 export function createToken() {
   return randomBytes(32).toString("base64url");
@@ -33,31 +64,30 @@ export function safeHashEqual(receivedHex, expectedHex) {
   return timingSafeEqual(Buffer.from(receivedHex, "hex"), Buffer.from(expectedHex, "hex"));
 }
 
-export function hashPassword(password) {
-  const salt = randomBytes(16).toString("hex");
-  return new Promise((resolve, reject) => {
-    scrypt(password, salt, 64, (error, derivedKey) => {
-      if (error) reject(error);
-      else resolve("scrypt$" + salt + "$" + derivedKey.toString("hex"));
-    });
-  });
+export async function hashPassword(password) {
+  const salt = randomBytes(PASSWORD_SALT_BYTES);
+  const derived = await derivePassword(password, salt, PASSWORD_ITERATIONS, PASSWORD_KEY_BYTES);
+  return [
+    PASSWORD_HASH_PREFIX,
+    String(PASSWORD_ITERATIONS),
+    salt.toString("hex"),
+    bytesToHex(derived)
+  ].join("$");
 }
 
-export function verifyPassword(password, storedHash) {
-  if (typeof storedHash !== "string") return Promise.resolve(false);
+export async function verifyPassword(password, storedHash) {
+  if (typeof storedHash !== "string") return false;
   const parts = storedHash.split("$");
-  if (parts.length !== 3 || parts[0] !== "scrypt") return Promise.resolve(false);
-  const [, salt, expectedHex] = parts;
-  if (!salt || !/^[0-9a-f]+$/.test(expectedHex) || expectedHex.length % 2 !== 0) {
-    return Promise.resolve(false);
-  }
-  const expected = Buffer.from(expectedHex, "hex");
-  return new Promise((resolve, reject) => {
-    scrypt(password, salt, expected.length, (error, derivedKey) => {
-      if (error) reject(error);
-      else resolve(derivedKey.length === expected.length && timingSafeEqual(derivedKey, expected));
-    });
-  });
+  if (parts.length !== 4 || parts[0] !== PASSWORD_HASH_PREFIX) return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isSafeInteger(iterations) || iterations < 1 || iterations > MAX_PASSWORD_ITERATIONS) return false;
+  const salt = hexToBytes(parts[2]);
+  const expected = hexToBytes(parts[3]);
+  if (!salt || !expected || expected.length !== PASSWORD_KEY_BYTES) return false;
+  const derived = await derivePassword(password, salt, iterations, PASSWORD_KEY_BYTES);
+  const receivedBuffer = Buffer.from(derived);
+  const expectedBuffer = Buffer.from(expected);
+  return receivedBuffer.length === expectedBuffer.length && timingSafeEqual(receivedBuffer, expectedBuffer);
 }
 
 export function createRecoveryKey() {

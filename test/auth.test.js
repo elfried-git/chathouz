@@ -1,3 +1,4 @@
+import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { api, createAccount, createAnonymousAccount, raw } from "./helpers.js";
 
@@ -63,6 +64,17 @@ describe("comptes", () => {
       body: { id: user.id, password: "mauvais-mot-de-passe" }
     });
     expect(failed.status).toBe(401);
+  });
+
+  it("oriente vers la clé de récupération quand le mot de passe legacy est désactivé", async () => {
+    const user = await createAccount();
+    await env.DB.prepare("UPDATE users SET password_hash = NULL WHERE id = ?").bind(user.id).run();
+    const failed = await raw("/api/auth/login", {
+      method: "POST",
+      body: { id: user.id, password: user.password }
+    });
+    expect(failed.status).toBe(403);
+    expect(failed.body.error).toContain("clé de récupération");
   });
 
   it("récupère un compte avec la clé de récupération", async () => {
