@@ -46,13 +46,18 @@ jobs:
           npm run deploy 2>&1 | tee deploy.log
           url="https://chathouz.trouvix-grille.workers.dev"
           echo "Production : $url" >> "$GITHUB_STEP_SUMMARY"
+          last_status="000"
+          last_body=""
           for attempt in $(seq 1 20); do
-            if curl --fail --silent --show-error "$url/api/health"; then
+            last_status=$(curl --silent --show-error --max-time 15 -o /tmp/health.json -w "%{http_code}" "$url/api/health" || true)
+            last_body=$(head -c 500 /tmp/health.json 2>/dev/null || true)
+            if [ "$last_status" = "200" ]; then
+              echo "Santé OK"
               exit 0
             fi
             sleep 3
           done
-          echo "Le contrôle de santé a échoué sur $url/api/health." >&2
+          echo "::error title=Contrôle de santé::$url/api/health -> HTTP $last_status : $last_body"
           exit 1
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
