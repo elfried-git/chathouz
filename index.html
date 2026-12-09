@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#101117">
+    <meta name="theme-color" content="#07090b">
     <title>Chathouz — Messagerie privée</title>
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=20261209-nocturne-editorial">
   </head>
   <body>
     <main class="app-shell">
@@ -92,37 +92,66 @@
 
       <section class="chat-panel" id="chatPanel">
         <div class="welcome-screen" id="welcomeScreen">
-          <div class="welcome-art" aria-hidden="true">
-            <div class="art-orbit orbit-one"></div>
-            <div class="art-orbit orbit-two"></div>
-            <div class="art-blob"></div>
-            <div class="art-bubble bubble-back"><span>💬</span></div>
-            <div class="art-bubble bubble-front">
-              <svg class="mascot-face" viewBox="0 0 64 64" fill="none">
-                <path d="M12 43 15 33A22 22 0 1 1 25 46l-13 3v-6Z" fill="currentColor"/>
-                <circle cx="26" cy="28" r="3.2" fill="#1a1d14"/>
-                <circle cx="38" cy="28" r="3.2" fill="#1a1d14"/>
-                <circle cx="27.2" cy="26.8" r="1.1" fill="#fff"/>
-                <circle cx="39.2" cy="26.8" r="1.1" fill="#fff"/>
-                <path d="M26 38c2.2 3 5 4.5 8 4.5s5.8-1.5 8-4.5" stroke="#1a1d14" stroke-width="2.4" stroke-linecap="round"/>
-                <path d="M31 39.5c.8 2 2 3 3.2 3s2.4-1 3.2-3" fill="#ff8fb1"/>
-              </svg>
+          <header class="home-top">
+            <div class="home-top-copy">
+              <p class="eyebrow">ACCUEIL</p>
+              <h1>Tes amis, <span>au même endroit.</span></h1>
+              <p class="welcome-copy">Retrouve ton cercle, reprends une discussion et ajoute de nouvelles personnes avec leur code <strong>CH-XXXXXX</strong>.</p>
             </div>
-            <span class="floaty floaty-one">🥨</span>
-            <span class="floaty floaty-two">✨</span>
-            <span class="floaty floaty-three">🫠</span>
-            <span class="sparkle sparkle-one">✦</span>
-            <span class="sparkle sparkle-two">✳</span>
+            <div class="home-top-actions">
+              <button class="welcome-cta" id="homePrimaryButton" type="button">Reprendre une discussion <span>→</span></button>
+              <button class="home-secondary-button" id="homeAddShortcut" type="button">Ajouter un ami</button>
+            </div>
+          </header>
+
+          <div class="home-layout">
+            <section class="home-card home-friends-card" aria-labelledby="homeFriendsTitle">
+              <div class="home-card-head">
+                <div class="home-card-title">
+                  <p class="home-card-kicker">TON RÉSEAU</p>
+                  <h2 id="homeFriendsTitle">Mes amis</h2>
+                </div>
+                <div class="home-card-tools">
+                  <span class="home-online-chip"><i></i><span id="homeOnlineCount">0</span> en ligne</span>
+                  <span class="home-card-count" id="homeFriendsCount">0</span>
+                </div>
+              </div>
+              <div class="home-friends-grid" id="homeFriendsGrid"></div>
+              <p class="home-empty-state" id="homeFriendsEmpty">Ton cercle est encore vide. Ajoute un ami avec son code pour commencer.</p>
+            </section>
+
+            <aside class="home-side">
+              <section class="home-card home-recent-card" aria-labelledby="homeRecentTitle">
+                <div class="home-card-head">
+                  <div class="home-card-title">
+                    <p class="home-card-kicker">DERNIERS ÉCHANGES</p>
+                    <h2 id="homeRecentTitle">Reprendre</h2>
+                  </div>
+                  <span class="home-card-count" id="homeRecentCount">0</span>
+                </div>
+                <ul class="home-recent-list" id="homeRecentList"></ul>
+                <p class="home-empty-state" id="homeRecentEmpty">Aucune conversation pour l’instant.</p>
+              </section>
+
+              <section class="home-card home-add-card" aria-labelledby="homeAddTitle">
+                <h2 id="homeAddTitle">Ajouter un ami</h2>
+                <p class="home-card-copy">Entre son code à 8 caractères pour lui envoyer une demande.</p>
+                <form class="home-add-form" id="homeAddForm">
+                  <label class="sr-only" for="homeContactId">Code de l’ami</label>
+                  <input id="homeContactId" name="contactId" maxlength="9" placeholder="CH-AB12CD" autocomplete="off" spellcheck="false" required>
+                  <button type="submit" class="home-add-button">Envoyer</button>
+                </form>
+                <p class="form-feedback home-feedback" id="homeFriendFeedback" aria-live="polite"></p>
+                <div class="home-own-code">
+                  <span class="home-own-code-label">Ton code</span>
+                  <code id="homeMyCode"></code>
+                  <button type="button" class="home-copy-button" id="homeCopyCode">Copier</button>
+                </div>
+              </section>
+            </aside>
           </div>
-          <p class="eyebrow">ZONE OFFICIELLE DE BAVARDAGE</p>
-          <h1>Ici, on papote.<br>Beaucoup. <span>Trop.</span></h1>
-          <p class="welcome-copy">Ajoute tes amis avec leur code <strong>CH-XXXXXX</strong>, puis envoie messages, photos et vocaux.</p>
-          <button class="welcome-cta" id="welcomeAddButton" type="button">Trouver un partenaire de blabla <span>💬</span></button>
-          <div class="feature-list">
-            <span><i>✓</i> Privé</span>
-            <span><i>✓</i> Photos & vocaux</span>
-            <span><i>✓</i> Modif. 20 min</span>
-          </div>
+
+          <p class="home-footnote">Messages privés · Photos et notes vocales · Modifiables 20 min</p>
         </div>
 
         <div class="conversation" id="conversation" hidden>
@@ -134,19 +163,22 @@
               <span id="chatId"></span>
               <span class="chat-presence" id="chatPresence"></span>
             </div>
+            <div class="contact-header-actions">
+              <div class="chat-menu-wrap">
+                <button class="chat-menu-button" id="chatMenuButton" type="button" aria-label="Options du contact" aria-haspopup="menu" aria-expanded="false">⋮</button>
+                <div class="chat-menu" id="chatMenu" role="menu" hidden>
+                  <button class="chat-menu-item" id="reportContactButton" type="button" role="menuitem">Signaler</button>
+                  <button class="chat-menu-item danger" id="blockContactButton" type="button" role="menuitem">Bloquer</button>
+                  <button class="chat-menu-item danger" id="removeFriendButton" type="button" role="menuitem">Supprimer l'ami</button>
+                </div>
+              </div>
+            </div>
           </header>
 
           <div class="message-area" id="messageArea" aria-live="polite" aria-label="Messages"></div>
 
           <form class="composer" id="composer">
             <div class="emoji-picker" id="emojiPicker" hidden></div>
-            <div class="reply-preview" id="replyPreview" hidden>
-              <div class="reply-preview-copy">
-                <span class="reply-preview-label">R?ponse ? <strong id="replyPreviewName"></strong></span>
-                <span class="reply-preview-text" id="replyPreviewText"></span>
-              </div>
-              <button class="reply-preview-close" id="cancelReply" type="button" aria-label="Annuler la r?ponse">?</button>
-            </div>
             <div class="composer-tools">
               <button class="tool-button" id="photoButton" type="button" title="Envoyer une photo" aria-label="Envoyer une photo">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-4 5 6"/></svg>
@@ -160,7 +192,7 @@
               </button>
             </div>
             <label class="sr-only" for="messageInput">Votre message</label>
-            <textarea id="messageInput" rows="1" maxlength="2000" placeholder="Écrivez votre message…" required></textarea>
+            <textarea id="messageInput" rows="1" maxlength="2000" placeholder="Votre message…" required></textarea>
             <button class="send-button" type="submit" aria-label="Envoyer le message" title="Envoyer">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/><path d="M9.7 13.3 14 9"/></svg>
             </button>
@@ -175,10 +207,30 @@
         </div>
       </section>
     </main>
-    <dialog class="onboarding-dialog" id="onboardingDialog" aria-labelledby="onboardingTitle">
-      <div class="onboarding-card">
-        <img class="onboarding-logo" src="/logo.svg" alt="" width="40" height="40">
-        <p class="onboarding-eyebrow">CHATHOUZ</p>
+    <dialog class="onboarding-dialog auth-dialog" id="onboardingDialog" aria-label="Chathouz — compte">
+      <div class="onboarding-card auth-card">
+        <aside class="auth-cover" aria-hidden="true">
+          <div class="auth-cover-brand">
+            <img class="auth-cover-mark" src="/logo.svg" alt="" width="38" height="38">
+            <span>chathouz</span>
+          </div>
+          <div class="auth-cover-statement">
+            <p class="auth-cover-kicker">MESSAGERIE PRIVÉE</p>
+            <p class="auth-cover-title">Une messagerie privée,<br><em>sans bruit.</em></p>
+            <p class="auth-cover-copy">Un cercle fermé, des échanges lisibles et aucun bruit inutile.</p>
+          </div>
+          <ul class="auth-cover-facts">
+            <li><span>01</span> Un cercle fermé, sur invitation.</li>
+            <li><span>02</span> Photos et notes vocales, simplement.</li>
+            <li><span>03</span> Un seul appareil connecté à la fois.</li>
+          </ul>
+          <p class="auth-cover-foot">CHATHOUZ / 2026</p>
+        </aside>
+        <div class="auth-body">
+        <div class="auth-mobile-brand">
+          <img class="onboarding-logo" src="/logo.svg" alt="" width="40" height="40">
+          <p class="onboarding-eyebrow">CHATHOUZ</p>
+        </div>
         <div class="auth-tabs" id="authTabs" role="tablist">
           <button class="auth-tab active" id="tabRegister" type="button" role="tab" aria-selected="true">Créer un compte</button>
           <button class="auth-tab" id="tabLogin" type="button" role="tab" aria-selected="false">Connexion</button>
@@ -250,6 +302,7 @@
           </form>
           <button class="auth-link-button" id="backToLoginView" type="button">← Retour</button>
         </div>
+        </div>
       </div>
     </dialog>
 
@@ -300,6 +353,18 @@
           <span class="account-device-value" id="accountActiveDevice">Navigateur actuel</span>
         </div>
 
+        <div class="account-section-form">
+          <h3 class="account-section-title">Notifications</h3>
+          <p class="account-status-banner" id="notificationStatus">Recevez une alerte quand un message arrive et que l’onglet est inactif.</p>
+          <button class="account-secondary-button" id="enableNotificationsButton" type="button">Activer les notifications</button>
+        </div>
+
+        <div class="account-section-form">
+          <h3 class="account-section-title">Utilisateurs bloqués</h3>
+          <p class="account-status-banner" id="blockedUsersStatus">Aucun utilisateur bloqué.</p>
+          <ul class="friend-request-list" id="blockedUsersList"></ul>
+        </div>
+
         <p class="account-status-banner alert" id="accountBlockedAlert" hidden></p>
 
         <form class="account-section-form" id="accountPasswordForm">
@@ -337,7 +402,27 @@
         </div>
       </div>
     </dialog>
+
+    <dialog class="onboarding-dialog confirm-dialog" id="removeFriendDialog" aria-labelledby="removeFriendTitle" aria-describedby="removeFriendCopy">
+      <div class="onboarding-card confirm-card">
+        <span class="confirm-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M17 11h6"></path>
+          </svg>
+        </span>
+        <p class="onboarding-eyebrow">SUPPRESSION</p>
+        <h2 id="removeFriendTitle">Retirer cet ami ?</h2>
+        <p class="confirm-copy" id="removeFriendCopy">Le contact <strong id="removeFriendName"></strong> sera retiré de ta liste d’amis. Une nouvelle demande d’ami sera nécessaire pour reprendre la discussion.</p>
+        <div class="confirm-actions">
+          <button class="account-secondary-button" id="cancelRemoveFriend" type="button">Annuler</button>
+          <button class="confirm-delete-button" id="confirmRemoveFriend" type="button">Supprimer</button>
+        </div>
+      </div>
+    </dialog>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js"></script>
+    <script src="app.js?v=20261209-nocturne-editorial"></script>
   </body>
 </html>

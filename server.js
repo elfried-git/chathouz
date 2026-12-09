@@ -41,6 +41,8 @@ function loadStore(dataFile) {
     throw new Error("Le fichier de données Chathouz est invalide.");
   }
   if (!Array.isArray(store.friendRequests)) store.friendRequests = [];
+  if (!Array.isArray(store.blocks)) store.blocks = [];
+  if (!Array.isArray(store.reports)) store.reports = [];
   const maxMessageRevision = store.messages.reduce(
     (max, message) => Number.isSafeInteger(message.revision) ? Math.max(max, message.revision) : max,
     0
@@ -290,14 +292,6 @@ function validateReactionEmoji(value) {
   return emoji;
 }
 
-function summarizeReplyContent(message) {
-  if (!message || message.deletedAt) return "Message supprim?";
-  if (message.type === "image") return "Photo";
-  if (message.type === "audio") return "Note vocale";
-  const text = typeof message.content === "string" ? message.content.replace(/\s+/g, " ").trim() : "";
-  return text.length > 80 ? text.slice(0, 77) + "..." : (text || "Message");
-}
-
 function validateMessage(type, content) {
   if (typeof content !== "string" || content.length === 0) {
     throw new HttpError(400, "Le message est vide ou invalide.");
@@ -334,6 +328,15 @@ function isFriend(store, firstId, secondId) {
   return Boolean(relationship && relationship.status === "accepted");
 }
 
+
+function isBlockedEitherWay(store, a, b) {
+  return (store.blocks || []).some((entry) => (entry.by === a && entry.target === b) || (entry.by === b && entry.target === a));
+}
+
+function isBlockedBy(store, by, target) {
+  return (store.blocks || []).some((entry) => entry.by === by && entry.target === target);
+}
+
 function publicDisplayName(store, userId, fallback) {
   const name = store.users[userId].name;
   return typeof name === "string" && name ? name : fallback;
@@ -357,8 +360,10 @@ function publicMessage(message) {
   else delete result.reactions;
   if (message.readAt) result.readAt = message.readAt;
   else delete result.readAt;
-  if (message.replyTo && typeof message.replyTo === "object") result.replyTo = message.replyTo;
-  else delete result.replyTo;
+  if (Number.isFinite(message.durationMs) && message.durationMs > 0) result.durationMs = Math.round(message.durationMs);
+  else delete result.durationMs;
+  if (Array.isArray(message.waveform) && message.waveform.length) result.waveform = message.waveform.slice(0, 64);
+  else delete result.waveform;
   return result;
 }
 
@@ -462,7 +467,7 @@ function createServer(options) {
         const [file, contentType] = STATIC_FILES[url.pathname];
         response.writeHead(200, {
           "Content-Type": contentType,
-          "Cache-Control": "no-cache"
+          "Cache-Control": url.pathname === "/" || file.endsWith(".html") ? "no-store" : "no-cache"
         });
         response.end(fs.readFileSync(path.join(ROOT, file)));
         return;
@@ -1002,6 +1007,31 @@ function createServer(options) {
         return;
       }
 
+      const cancelFriendRequest = /^\/api\/friend-requests\/([0-9a-f-]{36})$/.exec(url.pathname);
+      if (request.method === "DELETE" && cancelFriendRequest) {
+        const userId = requireAuth(request);
+        const index = store.friendRequests.findIndex((entry) => entry.id === cancelFriendRequest[1]);
+        const friendRequest = index >= 0 ? store.friendRequests[index] : null;
+        if (!friendRequest || friendRequest.from !== userId) {
+          throw new HttpError(404, "Cette demande d’amitié est introuvable.");
+        }
+        if (friendRequest.status === "accepted") {
+          throw new HttpError(409, "Cette demande a déjà été approuvée.");
+        }
+        if (friendRequest.status !== "pending") {
+          throw new HttpError(409, "Cette demande a déjà reçu une réponse.");
+        }
+        store.friendRequests.splice(index, 1);
+        try {
+          saveStore(dataFile, store);
+        } catch (error) {
+          store.friendRequests.splice(index, 0, friendRequest);
+          throw error;
+        }
+        sendJson(response, 200, { ok: true });
+        return;
+      }
+
       const friendRequestAction = /^\/api\/friend-requests\/([0-9a-f-]{36})\/(accept|reject)$/.exec(url.pathname);
       if (request.method === "POST" && friendRequestAction) {
         const userId = requireAuth(request);
@@ -1038,6 +1068,83 @@ function createServer(options) {
         return;
       }
 
+
+      if (request.method === "GET" && url.pathname === "/api/blocks") {
+        const userId = requireAuth(request);
+        const blocks = (store.blocks || [])
+          .filter((entry) => entry.by === userId)
+          .map((entry) => ({ id: entry.target, name: publicDisplayName(store, entry.target, "Contact " + entry.target.slice(-4)), createdAt: entry.createdAt || null }));
+        sendJson(response, 200, { blocks });
+        return;
+      }
+      if (request.method === "POST" && url.pathname === "/api/blocks") {
+        const userId = requireAuth(request);
+        const body = await readJson(request);
+        const target = typeof body.userId === "string" ? body.userId : "";
+        if (!/^CH-[A-Z0-9]{6}$/.test(target) || !store.users[target]) throw new HttpError(404, "Utilisateur introuvable.");
+        if (target === userId) throw new HttpError(400, "Action invalide.");
+        if (!isBlockedBy(store, userId, target)) {
+          store.blocks.push({ by: userId, target, createdAt: new Date(now()).toISOString() });
+        }
+        // remove friendship/requests both ways
+        store.friendRequests = store.friendRequests.filter((fr) => !((fr.from === userId && fr.to === target) || (fr.from === target && fr.to === userId)));
+        saveStore(dataFile, store);
+        sendJson(response, 200, { ok: true });
+        return;
+      }
+
+      const unblockMatch = /^\/api\/blocks\/(CH-[A-Z0-9]{6})$/.exec(url.pathname);
+      if (request.method === "DELETE" && unblockMatch) {
+        const userId = requireAuth(request);
+        const target = unblockMatch[1];
+        const before = store.blocks.length;
+        store.blocks = store.blocks.filter((entry) => !(entry.by === userId && entry.target === target));
+        const unblocked = store.blocks.length !== before;
+        if (unblocked) {
+          // Après un déblocage, recréer une demande d'ami pour rendre le contact visible des deux côtés.
+          if (store.users[target] && !findRelationship(store, userId, target) && !isBlockedEitherWay(store, userId, target)) {
+            store.friendRequests.push({
+              id: crypto.randomUUID(),
+              from: userId,
+              to: target,
+              status: "pending",
+              createdAt: new Date(now()).toISOString(),
+              updatedAt: new Date(now()).toISOString()
+            });
+          }
+          saveStore(dataFile, store);
+        }
+        sendJson(response, 200, { ok: true, unblocked });
+        return;
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/reports") {
+        const userId = requireAuth(request);
+        const body = await readJson(request);
+        const target = typeof body.userId === "string" ? body.userId : "";
+        const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+        if (!/^CH-[A-Z0-9]{6}$/.test(target) || !store.users[target]) throw new HttpError(404, "Utilisateur introuvable.");
+        if (!reason) throw new HttpError(400, "Le motif est requis.");
+        store.reports.push({ id: crypto.randomUUID(), from: userId, target, reason, createdAt: new Date(now()).toISOString() });
+        saveStore(dataFile, store);
+        sendJson(response, 201, { ok: true });
+        return;
+      }
+
+      const removeFriendMatch = /^\/api\/friends\/(CH-[A-Z0-9]{6})$/.exec(url.pathname);
+      if (request.method === "DELETE" && removeFriendMatch) {
+        const userId = requireAuth(request);
+        const target = removeFriendMatch[1];
+        const before = store.friendRequests.length;
+        store.friendRequests = store.friendRequests.filter((fr) => !(
+          ((fr.from === userId && fr.to === target) || (fr.from === target && fr.to === userId)) && fr.status === "accepted"
+        ));
+        if (store.friendRequests.length === before) throw new HttpError(404, "Ami introuvable.");
+        saveStore(dataFile, store);
+        sendJson(response, 200, { ok: true });
+        return;
+      }
+
       if (request.method === "POST" && url.pathname === "/api/messages") {
         const senderId = requireAuth(request);
         const body = await readJson(request);
@@ -1045,24 +1152,13 @@ function createServer(options) {
           throw new HttpError(404, "Le destinataire est introuvable.");
         }
         if (body.to === senderId) throw new HttpError(400, "Vous ne pouvez pas vous envoyer un message.");
+        if (isBlockedEitherWay(store, senderId, body.to)) {
+          throw new HttpError(403, "Vous ne pouvez pas communiquer avec cet utilisateur.");
+        }
         if (!isFriend(store, senderId, body.to)) {
           throw new HttpError(403, "La demande d'amiti? doit ?tre accept?e avant de communiquer.");
         }
         validateMessage(body.type, body.content);
-
-        let replyTo = null;
-        if (body.replyTo !== undefined && body.replyTo !== null && body.replyTo !== "") {
-          if (typeof body.replyTo !== "string") throw new HttpError(400, "Message cit? invalide.");
-          const target = store.messages.find((entry) => entry.id === body.replyTo);
-          const inConversation = target && ((target.from === senderId && target.to === body.to) || (target.from === body.to && target.to === senderId));
-          if (!inConversation) throw new HttpError(404, "Le message cit? est introuvable.");
-          replyTo = {
-            id: target.id,
-            from: target.from,
-            type: target.deletedAt ? "deleted" : target.type,
-            preview: summarizeReplyContent(target)
-          };
-        }
 
         const message = {
           id: crypto.randomUUID(),
@@ -1074,7 +1170,17 @@ function createServer(options) {
           createdAt: new Date(now()).toISOString(),
           revision: store.messageRevision + 1
         };
-        if (replyTo) message.replyTo = replyTo;
+        if (body.type === "audio") {
+          const durationMs = Number(body.durationMs);
+          if (Number.isFinite(durationMs) && durationMs > 0) message.durationMs = Math.min(120000, Math.round(durationMs));
+          if (Array.isArray(body.waveform)) {
+            const waveform = body.waveform
+              .filter((v) => Number.isFinite(Number(v)))
+              .slice(0, 64)
+              .map((v) => Math.max(0, Math.min(1, Math.round(Number(v) * 100) / 100)));
+            if (waveform.length) message.waveform = waveform;
+          }
+        }
         const previousRevision = store.messageRevision;
         store.messageRevision = message.revision;
         store.messages.push(message);
@@ -1177,7 +1283,7 @@ function createServer(options) {
         if (!/^CH-[A-Z0-9]{6}$/.test(contactId) || !store.users[contactId]) {
           throw new HttpError(404, "Le contact est introuvable.");
         }
-        if (!isFriend(store, userId, contactId)) {
+        if (isBlockedEitherWay(store, userId, contactId) || !isFriend(store, userId, contactId)) {
           throw new HttpError(403, "Vous devez ?tre amis pour cette conversation.");
         }
         const isTyping = body.typing === true;
@@ -1194,7 +1300,7 @@ function createServer(options) {
         if (!contactId || !/^CH-[A-Z0-9]{6}$/.test(contactId) || !store.users[contactId]) {
           throw new HttpError(404, "Le contact est introuvable.");
         }
-        if (!isFriend(store, userId, contactId)) {
+        if (isBlockedEitherWay(store, userId, contactId) || !isFriend(store, userId, contactId)) {
           throw new HttpError(403, "Vous devez ?tre amis pour cette conversation.");
         }
         const key = contactId + "->" + userId;

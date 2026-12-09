@@ -18,6 +18,10 @@
   ];
   const MESSAGE_ACTION_WINDOW_MS = 20 * 60 * 1000;
   const PRESENCE_HEARTBEAT_MS = 10 * 1000;
+  const BACKGROUND_SYNC_INTERVAL_MS = 2500;
+  const MAX_BACKGROUND_BACKOFF_MS = 30000;
+  const TYPING_POLL_INTERVAL_MS = 1500;
+  const API_TIMEOUT_MS = 15000;
   const shell = document.querySelector(".app-shell");
   const contactList = document.getElementById("contactList");
   const contactCount = document.getElementById("contactCount");
@@ -107,7 +111,15 @@
   const copyAccountNewRecoveryKey = document.getElementById("copyAccountNewRecoveryKey");
   const accountActiveDevice = document.getElementById("accountActiveDevice");
   const accountBlockedAlert = document.getElementById("accountBlockedAlert");
+  const enableNotificationsButton = document.getElementById("enableNotificationsButton");
+  const notificationStatus = document.getElementById("notificationStatus");
+  const blockedUsersList = document.getElementById("blockedUsersList");
+  const blockedUsersStatus = document.getElementById("blockedUsersStatus");
   const logoutAccountButton = document.getElementById("logoutAccountButton");
+  const removeFriendDialog = document.getElementById("removeFriendDialog");
+  const removeFriendName = document.getElementById("removeFriendName");
+  const cancelRemoveFriend = document.getElementById("cancelRemoveFriend");
+  const confirmRemoveFriendButton = document.getElementById("confirmRemoveFriend");
   const welcome = document.getElementById("welcomeScreen");
   const conversation = document.getElementById("conversation");
   const chatAvatar = document.getElementById("chatAvatar");
@@ -123,7 +135,22 @@
   const recordingHint = document.getElementById("recordingHint");
   const connectionStatus = document.getElementById("connectionStatus");
   const toast = document.getElementById("toast");
+  const homeRecentList = document.getElementById("homeRecentList");
+  const homeRecentEmpty = document.getElementById("homeRecentEmpty");
+  const homeRecentCount = document.getElementById("homeRecentCount");
+  const homeFriendsGrid = document.getElementById("homeFriendsGrid");
+  const homeFriendsEmpty = document.getElementById("homeFriendsEmpty");
+  const homeFriendsCount = document.getElementById("homeFriendsCount");
+  const homeOnlineCount = document.getElementById("homeOnlineCount");
+  const homeMyCode = document.getElementById("homeMyCode");
+  const homeAddForm = document.getElementById("homeAddForm");
+  const homeContactId = document.getElementById("homeContactId");
+  const homeFriendFeedback = document.getElementById("homeFriendFeedback");
+  const homePrimaryButton = document.getElementById("homePrimaryButton");
+  const homeAddShortcut = document.getElementById("homeAddShortcut");
+  const homeCopyCode = document.getElementById("homeCopyCode");
   let toastTimer;
+  let feedbackTimer;
   let voiceRecording = null;
   let recordingTimeout = null;
   let recordingUiTimer = null;
@@ -164,16 +191,32 @@
     if (recordingTime) recordingTime.textContent = "0:00 / 0:20";
   }
   let messageExpiryTimer = null;
+  let pendingFriendRemoval = null;
   let editingMessageId = null;
+  let renderedContactId = null;
+  let voiceAudioPlayer = null;
+  let voicePlayingMessageId = null;
+  const VOICE_PLAYBACK_RATES = [1, 1.5, 2];
+  const voicePlaybackRateIndexes = new Map();
   let onboardingResolve = null;
   let ready = false;
   let connectionAvailable = false;
   let pollingStarted = false;
   let handlingSessionExpiration = false;
-  let replyToMessageId = null;
   let typingTimer = null;
   let typingPingInFlight = false;
-  const QUICK_REACTIONS = ["??","??","??","??","??","??"];
+  let typingStatusTimer = null;
+  let typingStatusInFlight = false;
+  let backgroundSyncTimer = null;
+  let backgroundSyncInFlight = false;
+  let backgroundSyncDelay = BACKGROUND_SYNC_INTERVAL_MS;
+  let backgroundSyncFailureNotified = false;
+  let lastForegroundResumeAt = 0;
+  let lastNotifiedKey = "";
+  let notificationPrompted = false;
+  let blockedUsers = [];
+  const QUICK_REACTIONS = ["❤️","😂","😮","😢","👍","🔥"];
+  const NOTIFICATIONS_PREF_KEY = "chathouz-notifications-enabled";
 
   function createEmptyState() {
     return {
@@ -190,7 +233,8 @@
       incomingRequests: [],
       outgoingRequests: [],
       suggestions: [],
-      selectedId: null
+      selectedId: null,
+      notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1"
     };
   }
 
@@ -249,7 +293,7 @@
   }
 
   async function api(endpoint, options) {
-    const requestOptions = options || {};
+    const { timeoutMs = API_TIMEOUT_MS, ...requestOptions } = options || {};
     const headers = new Headers(requestOptions.headers || {});
     if (state.id && state.token) {
       headers.set("X-User-Id", state.id);
@@ -259,20 +303,37 @@
       headers.set("Content-Type", "application/json");
     }
 
-    const response = await fetch("/api" + endpoint, { ...requestOptions, headers });
-    let result;
+    const controller = new AbortController();
+    const timeout = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
-      result = await response.json();
+      const response = await fetch("/api" + endpoint, {
+        ...requestOptions,
+        headers,
+        signal: controller.signal
+      });
+      let result;
+      try {
+        result = await response.json();
+      } catch (error) {
+        console.error("Réponse API illisible.", error);
+        throw new Error("Le serveur a renvoyé une réponse invalide.");
+      }
+      if (!response.ok) {
+        const requestError = new Error(result.error || "Erreur du serveur.");
+        requestError.status = response.status;
+        throw requestError;
+      }
+      return result;
     } catch (error) {
-      console.error("Réponse API illisible.", error);
-      throw new Error("Le serveur a renvoyé une réponse invalide.");
+      if (error.name === "AbortError") {
+        const timeoutError = new Error("Le serveur met trop de temps à répondre.");
+        timeoutError.status = 0;
+        throw timeoutError;
+      }
+      throw error;
+    } finally {
+      if (timeout) clearTimeout(timeout);
     }
-    if (!response.ok) {
-      const requestError = new Error(result.error || "Erreur du serveur.");
-      requestError.status = response.status;
-      throw requestError;
-    }
-    return result;
   }
 
   function unlockMessageSound() {
@@ -300,6 +361,96 @@
     gain.connect(messageAudioContext.destination);
     oscillator.start(startTime);
     oscillator.stop(startTime + 0.18);
+  }
+
+  function notificationsSupported() {
+    return typeof window.Notification !== "undefined";
+  }
+
+  function notificationPermission() {
+    return notificationsSupported() ? Notification.permission : "unsupported";
+  }
+
+  function updateNotificationUi() {
+    if (!enableNotificationsButton || !notificationStatus) return;
+    if (!notificationsSupported()) {
+      notificationStatus.textContent = "Les notifications ne sont pas disponibles sur ce navigateur.";
+      enableNotificationsButton.textContent = "Notifications indisponibles";
+      enableNotificationsButton.disabled = true;
+      return;
+    }
+    const permission = notificationPermission();
+    const enabled = state.notificationsEnabled && permission === "granted";
+    enableNotificationsButton.disabled = false;
+    if (enabled) {
+      notificationStatus.textContent = "Notifications activées pour les nouveaux messages quand l’onglet est inactif.";
+      enableNotificationsButton.textContent = "Notifications activées";
+      return;
+    }
+    if (permission === "denied") {
+      notificationStatus.textContent = "Les notifications sont bloquées par le navigateur. Autorisez-les dans les réglages du site.";
+      enableNotificationsButton.textContent = "Notifications bloquées";
+      return;
+    }
+    notificationStatus.textContent = "Recevez une alerte quand un message arrive et que l’onglet est inactif.";
+    enableNotificationsButton.textContent = "Activer les notifications";
+  }
+
+  async function enableBrowserNotifications() {
+    if (!notificationsSupported()) {
+      showToast("Les notifications ne sont pas disponibles sur ce navigateur.");
+      updateNotificationUi();
+      return;
+    }
+    unlockMessageSound();
+    let permission = notificationPermission();
+    if (permission === "default") {
+      try {
+        permission = await Notification.requestPermission();
+      } catch (error) {
+        console.warn("Demande de permission notification impossible.", error);
+      }
+    }
+    if (permission === "granted") {
+      state.notificationsEnabled = true;
+      localStorage.setItem(NOTIFICATIONS_PREF_KEY, "1");
+      showToast("Notifications activées.");
+    } else if (permission === "denied") {
+      state.notificationsEnabled = false;
+      localStorage.setItem(NOTIFICATIONS_PREF_KEY, "0");
+      showToast("Notifications bloquées par le navigateur.");
+    } else {
+      showToast("Permission de notification non accordée.");
+    }
+    updateNotificationUi();
+  }
+
+  function maybeNotifyIncomingMessage(contact, message) {
+    if (!contact || !message || message.from === state.id) return;
+    if (!state.notificationsEnabled || notificationPermission() !== "granted") return;
+    const isHidden = document.hidden || !document.hasFocus();
+    if (!isHidden) return;
+    const key = `${contact.id}:${message.id}`;
+    if (key === lastNotifiedKey) return;
+    lastNotifiedKey = key;
+    const body = messagePreviewText(message);
+    try {
+      const notification = new Notification(contact.name || "Nouveau message", {
+        body,
+        tag: "chathouz-" + contact.id,
+        renotify: true
+      });
+      notification.onclick = () => {
+        window.focus();
+        if (contact.id) selectContact(contact.id).catch((error) => {
+          console.error("Impossible d'ouvrir la conversation depuis la notification.", error);
+        });
+        notification.close();
+      };
+      setTimeout(() => notification.close(), 6000);
+    } catch (error) {
+      console.warn("Impossible d'afficher la notification.", error);
+    }
   }
 
   function setConnection(status, message) {
@@ -413,34 +564,12 @@
 
   function messagePreviewText(message) {
     if (!message) return "";
-    if (message.deletedAt || message.type === "deleted") return "Message supprim?";
+    if (message.deletedAt || message.type === "deleted") return "Message supprimé.";
     if (message.type === "image") return "Photo";
     if (message.type === "audio") return "Note vocale";
     return String(message.content || "").replace(/\s+/g, " ").trim().slice(0, 80);
   }
 
-  function setReplyTo(messageId) {
-    replyToMessageId = messageId;
-    const contact = currentContact();
-    const message = contact && contact.messages.find((entry) => entry.id === messageId);
-    const preview = document.getElementById("replyPreview");
-    const nameEl = document.getElementById("replyPreviewName");
-    const textEl = document.getElementById("replyPreviewText");
-    if (!message || !contact) {
-      replyToMessageId = null;
-      preview.hidden = true;
-      return;
-    }
-    nameEl.textContent = message.from === state.id ? "vous" : contact.name;
-    textEl.textContent = messagePreviewText(message);
-    preview.hidden = false;
-  }
-
-  function clearReplyTo() {
-    replyToMessageId = null;
-    const preview = document.getElementById("replyPreview");
-    if (preview) preview.hidden = true;
-  }
 
   async function toggleReaction(messageId, emoji) {
     const contact = currentContact();
@@ -456,7 +585,7 @@
       renderMessages(contact);
       renderContacts();
     } catch (error) {
-      handleServerFailure(error, "Impossible d'ajouter la r?action.");
+      handleServerFailure(error, "Impossible d'ajouter la réaction.");
     }
   }
 
@@ -468,7 +597,7 @@
       body: JSON.stringify({ to: contact.id, typing: Boolean(isTyping) })
     }).catch((error) => {
       if (error.status !== 401 && error.status !== 403 && error.status !== 404) {
-        console.warn("Impossible d'envoyer l'?tat de saisie.", error);
+        console.warn("Impossible d'envoyer l'état de saisie.", error);
       }
     });
   }
@@ -492,11 +621,11 @@
     const contact = currentContact();
     if (!contact || !ready) return;
     try {
-      const result = await api("/typing?with=" + encodeURIComponent(contact.id));
+      const result = await api("/typing?with=" + encodeURIComponent(contact.id), { timeoutMs: 5000 });
       if (state.selectedId !== contact.id) return;
       contact.isTyping = result.typing === true;
       if (contact.isTyping) {
-        chatPresence.textContent = "En train d'?crire...";
+        chatPresence.textContent = "En train d'écrire...";
         chatPresence.classList.add("online", "typing");
       } else {
         chatPresence.textContent = contact.isOnline ? "En ligne" : "Hors ligne";
@@ -506,6 +635,27 @@
     } catch (error) {
       // ignore transient typing errors
     }
+  }
+
+  function scheduleTypingStatusPoll(delay = TYPING_POLL_INTERVAL_MS) {
+    clearTimeout(typingStatusTimer);
+    typingStatusTimer = null;
+    if (!ready || document.hidden || !state.selectedId) return;
+    typingStatusTimer = setTimeout(pollTypingStatus, delay);
+  }
+
+  async function pollTypingStatus() {
+    typingStatusTimer = null;
+    if (!ready || document.hidden || !state.selectedId) return;
+    if (!typingStatusInFlight) {
+      typingStatusInFlight = true;
+      try {
+        await refreshTypingStatus();
+      } finally {
+        typingStatusInFlight = false;
+      }
+    }
+    scheduleTypingStatusPoll();
   }
 
   function canManageMessage(message) {
@@ -542,6 +692,124 @@
     if (message.type === "image") return "📷 Photo";
     if (message.type === "audio") return "🎙️ Note vocale";
     return "Message privé";
+  }
+
+  function contactLastTime(contact) {
+    return contact.messages.length ? contact.messages[contact.messages.length - 1].createdAt : "";
+  }
+
+  function recentContacts(limit) {
+    return state.contacts
+      .map((contact) => ({
+        contact,
+        time: contactLastTime(contact)
+      }))
+      .sort((left, right) => right.time.localeCompare(left.time))
+      .slice(0, limit)
+      .map((entry) => entry.contact);
+  }
+
+  function renderHome() {
+    if (!homeRecentList) return;
+    if (homeMyCode) homeMyCode.textContent = state.id || "CH-XXXXXX";
+    if (homeFriendsCount) homeFriendsCount.textContent = String(state.contacts.length);
+    const onlineCount = state.contacts.filter((contact) => contact.isOnline).length;
+    if (homeOnlineCount) {
+      homeOnlineCount.textContent = String(onlineCount);
+      homeOnlineCount.parentElement?.classList.toggle("empty", onlineCount === 0);
+    }
+
+    const featured = [...state.contacts]
+      .sort((left, right) => {
+        if (Boolean(left.isOnline) !== Boolean(right.isOnline)) return right.isOnline ? 1 : -1;
+        return contactLastTime(right).localeCompare(contactLastTime(left));
+      })
+      .slice(0, 6);
+    if (homeFriendsGrid) {
+      homeFriendsGrid.replaceChildren();
+      for (const contact of featured) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "home-friend-card";
+        button.disabled = !ready || !connectionAvailable;
+        const head = document.createElement("span");
+        head.className = "home-friend-head";
+        const avatar = document.createElement("span");
+        avatar.className = "home-friend-avatar";
+        renderAvatar(avatar, contact.name, contact.avatar);
+        avatar.style.background = colorFor(contact.id);
+        const presence = document.createElement("span");
+        presence.className = "home-friend-presence" + (contact.isOnline ? " online" : "");
+        presence.textContent = contact.isOnline ? "En ligne" : "Hors ligne";
+        head.append(avatar, presence);
+        const name = document.createElement("strong");
+        name.textContent = contact.name;
+        const preview = document.createElement("span");
+        preview.className = "home-friend-preview";
+        preview.textContent = lastMessage(contact);
+        const foot = document.createElement("span");
+        foot.className = "home-friend-foot";
+        if (contact.messages.length) {
+          const time = document.createElement("time");
+          time.textContent = formatTime(contactLastTime(contact));
+          foot.append(time);
+        }
+        if (contact.unreadCount > 0) {
+          const unread = document.createElement("span");
+          unread.className = "unread-count";
+          unread.textContent = contact.unreadCount > 99 ? "99+" : String(contact.unreadCount);
+          foot.append(unread);
+        }
+        button.append(head, name, preview, foot);
+        button.addEventListener("click", () => {
+          selectContact(contact.id).catch((error) => handleConversationFailure(contact.id, error));
+        });
+        homeFriendsGrid.append(button);
+      }
+    }
+    if (homeFriendsEmpty) homeFriendsEmpty.hidden = featured.length > 0;
+
+    const recent = recentContacts(3);
+    if (homeRecentCount) homeRecentCount.textContent = String(recent.length);
+    homeRecentEmpty.hidden = recent.length > 0;
+    homeRecentList.replaceChildren();
+    for (const contact of recent) {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "home-recent-item";
+      button.disabled = !ready || !connectionAvailable;
+      const avatar = document.createElement("span");
+      avatar.className = "home-recent-avatar";
+      renderAvatar(avatar, contact.name, contact.avatar);
+      avatar.style.background = colorFor(contact.id);
+      const copy = document.createElement("span");
+      copy.className = "home-recent-copy";
+      const name = document.createElement("strong");
+      name.textContent = contact.name;
+      const preview = document.createElement("span");
+      preview.textContent = lastMessage(contact);
+      copy.append(name, preview);
+      const meta = document.createElement("span");
+      meta.className = "home-recent-meta";
+      if (contact.messages.length) {
+        const time = document.createElement("time");
+        time.textContent = formatTime(contactLastTime(contact));
+        meta.append(time);
+      }
+      if (contact.unreadCount > 0) {
+        const unread = document.createElement("span");
+        unread.className = "unread-count";
+        unread.textContent = contact.unreadCount > 99 ? "99+" : String(contact.unreadCount);
+        meta.append(unread);
+      }
+      button.append(avatar, copy, meta);
+      button.addEventListener("click", () => {
+        selectContact(contact.id).catch((error) => handleConversationFailure(contact.id, error));
+      });
+      item.append(button);
+      homeRecentList.append(item);
+    }
   }
 
   function createFriendRequest(id) {
@@ -680,18 +948,135 @@
         ? request.name + " a refusé, mais peut encore approuver cette demande."
         : "Demande envoyée · en attente de réponse";
       copy.append(name, status);
-      item.append(avatar, copy);
+      if (request.status === "pending") {
+        const actions = document.createElement("div");
+        actions.className = "request-actions";
+        const cancelButton = document.createElement("button");
+        cancelButton.type = "button";
+        cancelButton.className = "request-action";
+        cancelButton.textContent = "Annuler";
+        cancelButton.setAttribute("aria-label", "Annuler la demande envoyée à " + request.name);
+        cancelButton.addEventListener("click", () => cancelSentFriendRequest(request, cancelButton));
+        actions.append(cancelButton);
+        item.append(avatar, copy, actions);
+      } else {
+        item.append(avatar, copy);
+      }
       outgoingRequestList.append(item);
     }
   }
 
   function renderFriendSuggestions() {
-    state.suggestions = [];
-    suggestionCount.textContent = "0";
-    suggestionEmpty.hidden = true;
+    const suggestions = Array.isArray(state.suggestions) ? state.suggestions : [];
+    suggestionCount.textContent = String(suggestions.length);
+    suggestionEmpty.hidden = suggestions.length > 0;
     suggestionList.replaceChildren();
     const panel = document.getElementById("suggestionsPanel");
-    if (panel) panel.hidden = true;
+    if (panel) panel.hidden = false;
+
+    for (const suggestion of suggestions) {
+      const item = document.createElement("li");
+      item.className = "suggestion-item";
+      const avatar = document.createElement("span");
+      avatar.className = "suggestion-avatar";
+      avatar.textContent = initials(suggestion.name);
+      avatar.style.background = colorFor(suggestion.id);
+      const copy = document.createElement("span");
+      copy.className = "suggestion-copy";
+      const name = document.createElement("strong");
+      name.textContent = suggestion.name;
+      const id = document.createElement("span");
+      id.className = "suggestion-id";
+      id.textContent = suggestion.id;
+      const details = document.createElement("span");
+      details.className = "suggestion-details";
+      details.textContent = suggestion.mutualFriends > 0
+        ? suggestion.mutualFriends + " ami" + (suggestion.mutualFriends > 1 ? "s" : "") + " en commun"
+        : "Nouveau profil";
+      copy.append(name, id, details);
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "suggestion-add";
+      add.textContent = "+";
+      add.setAttribute("aria-label", "Ajouter " + suggestion.name);
+      add.title = "Envoyer une demande à " + suggestion.name;
+      add.addEventListener("click", () => addSuggestedFriend(suggestion, add));
+      item.append(avatar, copy, add);
+      suggestionList.append(item);
+    }
+  }
+
+  function voiceRowFor(messageId) {
+    return Array.from(messageArea.querySelectorAll(".message-row"))
+      .find((row) => row.dataset.messageId === messageId) || null;
+  }
+
+  function refreshVoicePlaybackUi() {
+    const audio = voiceAudioPlayer;
+    const activeId = voicePlayingMessageId;
+    const playing = Boolean(audio && activeId && !audio.paused);
+    const currentTime = audio ? audio.currentTime || 0 : 0;
+    const audioDuration = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+    messageArea.querySelectorAll(".voice-player").forEach((player) => {
+      const row = player.closest(".message-row");
+      const isActive = Boolean(row && row.dataset.messageId === activeId);
+      const button = player.querySelector(".voice-play");
+      const icon = button && button.querySelector(".voice-play-icon");
+      const active = isActive && playing;
+      if (icon) icon.textContent = active ? "II" : "▶";
+      if (button) button.setAttribute("aria-label", active ? "Mettre en pause" : "Lire la note vocale");
+      const bars = player.querySelectorAll(".voice-wave-bar");
+      const duration = Number(player.dataset.durationSeconds) || audioDuration;
+      if (!active || !duration) {
+        bars.forEach((bar) => bar.classList.remove("active"));
+        return;
+      }
+      const activeBar = Math.floor(Math.min(1, currentTime / duration) * bars.length);
+      bars.forEach((bar, index) => bar.classList.toggle("active", index <= activeBar));
+    });
+  }
+
+  function ensureVoiceAudioPlayer() {
+    if (voiceAudioPlayer) return voiceAudioPlayer;
+    const audio = new Audio();
+    audio.id = "voicePlayerAudio";
+    audio.className = "voice-audio";
+    audio.preload = "metadata";
+    audio.hidden = true;
+    audio.addEventListener("play", refreshVoicePlaybackUi);
+    audio.addEventListener("pause", refreshVoicePlaybackUi);
+    audio.addEventListener("ended", refreshVoicePlaybackUi);
+    audio.addEventListener("timeupdate", refreshVoicePlaybackUi);
+    audio.addEventListener("loadedmetadata", () => {
+      const row = voicePlayingMessageId ? voiceRowFor(voicePlayingMessageId) : null;
+      const player = row && row.querySelector(".voice-player");
+      if (player && Number.isFinite(audio.duration) && audio.duration > 0) {
+        player.dataset.durationSeconds = String(audio.duration);
+        const label = player.querySelector(".voice-duration");
+        if (label && label.textContent === "--:--") {
+          const total = Math.round(audio.duration);
+          label.textContent = Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+        }
+      }
+      refreshVoicePlaybackUi();
+    });
+    audio.addEventListener("error", () => {
+      console.error("Impossible de lire la note vocale.", {
+        messageId: voicePlayingMessageId,
+        mediaErrorCode: audio.error ? audio.error.code : null
+      });
+      showToast("Cette note vocale ne peut pas être lue par ce navigateur.");
+    });
+    document.body.append(audio);
+    voiceAudioPlayer = audio;
+    return audio;
+  }
+
+  function stopVoicePlayback() {
+    if (!voiceAudioPlayer) return;
+    voiceAudioPlayer.pause();
+    voicePlayingMessageId = null;
+    refreshVoicePlaybackUi();
   }
 
   function renderMessage(message) {
@@ -709,52 +1094,107 @@
     const bubble = document.createElement("div");
     bubble.className = "message-bubble";
 
-    if (message.replyTo) {
-      const quote = document.createElement("button");
-      quote.type = "button";
-      quote.className = "message-quote";
-      const quoteName = document.createElement("span");
-      quoteName.className = "message-quote-name";
-      quoteName.textContent = message.replyTo.from === state.id ? "Vous" : (contact ? contact.name : "Contact");
-      const quoteText = document.createElement("span");
-      quoteText.className = "message-quote-text";
-      quoteText.textContent = message.replyTo.preview || "Message";
-      quote.append(quoteName, quoteText);
-      quote.addEventListener("click", () => {
-        const target = messageArea.querySelector('[data-message-id="' + CSS.escape(message.replyTo.id) + '"]');
-        if (target) {
-          target.scrollIntoView({ block: "center", behavior: "smooth" });
-          target.classList.add("message-highlight");
-          setTimeout(() => target.classList.remove("message-highlight"), 1200);
-        }
-      });
-      bubble.append(quote);
-    }
 
     if (message.type === "image") {
       bubble.classList.add("image-bubble");
       const image = document.createElement("img");
       image.className = "message-image";
       image.src = message.content;
-      image.alt = outgoing ? "Photo envoy?e" : "Photo re?ue";
+      image.alt = outgoing ? "Photo envoyée" : "Photo reçue";
       bubble.append(image);
     } else if (message.type === "audio") {
       const label = document.createElement("span");
       label.className = "voice-label";
       label.textContent = "Note vocale";
-      const audio = document.createElement("audio");
-      audio.className = "audio-player";
-      audio.controls = true;
-      audio.preload = "metadata";
-      audio.src = message.content;
-      audio.addEventListener("error", () => {
-        console.error("Impossible de lire la note vocale.", {
-          messageId: message.id,
-          mediaErrorCode: audio.error ? audio.error.code : null
-        });
-        showToast("Cette note vocale ne peut pas ?tre lue par ce navigateur.");
+
+      const player = document.createElement("div");
+      player.className = "voice-player";
+      if (Number.isFinite(message.durationMs)) {
+        player.dataset.durationSeconds = String(message.durationMs / 1000);
+      }
+
+      const author = outgoing
+        ? { id: state.id, name: state.name, avatar: state.avatar, avatarVersion: null, avatarLoaded: true, avatarLoading: false }
+        : (state.contacts.find((entry) => entry.id === message.from) || contact);
+      if (!outgoing && author.avatarVersion && !author.avatarLoaded && !author.avatarLoading) {
+        syncContactAvatar(author).catch(() => {});
+      }
+
+      const play = document.createElement("button");
+      play.type = "button";
+      play.className = "voice-play";
+      play.setAttribute("aria-label", "Lire la note vocale");
+      const playPhoto = document.createElement("span");
+      playPhoto.className = "voice-play-photo";
+      renderAvatar(playPhoto, author.name, author.avatar);
+      playPhoto.style.background = colorFor(author.id || contact.id);
+      const playIcon = document.createElement("span");
+      playIcon.className = "voice-play-icon";
+      playIcon.textContent = "▶";
+      play.append(playPhoto, playIcon);
+
+      const wave = document.createElement("div");
+      wave.className = "voice-wave";
+      const bars = Array.isArray(message.waveform) && message.waveform.length ? message.waveform : Array.from({ length: 28 }, () => 0.2);
+      bars.slice(0, 40).forEach((value) => {
+        const bar = document.createElement("span");
+        bar.className = "voice-wave-bar";
+        bar.style.height = Math.max(12, Math.round((Number(value) || 0.15) * 100)) + "%";
+        wave.append(bar);
       });
-      bubble.append(label, audio);
+
+      const duration = document.createElement("span");
+      duration.className = "voice-duration";
+      const formatDuration = (ms) => {
+        const total = Math.max(0, Math.round(ms / 1000));
+        const m = Math.floor(total / 60);
+        const s = String(total % 60).padStart(2, "0");
+        return m + ":" + s;
+      };
+      duration.textContent = Number.isFinite(message.durationMs) ? formatDuration(message.durationMs) : "--:--";
+
+      const speed = document.createElement("button");
+      speed.type = "button";
+      speed.className = "voice-speed";
+      const rateIndex = voicePlaybackRateIndexes.get(message.id) || 0;
+      speed.textContent = VOICE_PLAYBACK_RATES[rateIndex] + "x";
+
+      play.addEventListener("click", async () => {
+        const audio = ensureVoiceAudioPlayer();
+        const isCurrent = voicePlayingMessageId === message.id;
+        if (isCurrent && !audio.paused) {
+          audio.pause();
+          return;
+        }
+        try {
+          if (!isCurrent) {
+            audio.pause();
+            voicePlayingMessageId = message.id;
+            audio.src = message.content;
+            try { audio.currentTime = 0; } catch (error) { /* metadata pas encore prête */ }
+          } else if (audio.ended) {
+            audio.currentTime = 0;
+          }
+          audio.playbackRate = VOICE_PLAYBACK_RATES[voicePlaybackRateIndexes.get(message.id) || 0];
+          await audio.play();
+          refreshVoicePlaybackUi();
+        } catch (error) {
+          console.error("Lecture vocale impossible.", error);
+          showToast("Impossible de lire cette note vocale.");
+        }
+      });
+
+      speed.addEventListener("click", () => {
+        const nextIndex = ((voicePlaybackRateIndexes.get(message.id) || 0) + 1) % VOICE_PLAYBACK_RATES.length;
+        voicePlaybackRateIndexes.set(message.id, nextIndex);
+        speed.textContent = VOICE_PLAYBACK_RATES[nextIndex] + "x";
+        if (voicePlayingMessageId === message.id) {
+          ensureVoiceAudioPlayer().playbackRate = VOICE_PLAYBACK_RATES[nextIndex];
+        }
+      });
+
+      player.append(play, wave, duration, speed);
+      bubble.append(label, player);
     } else {
       if (editingMessageId === message.id && outgoing) {
         const editForm = document.createElement("form");
@@ -801,13 +1241,13 @@
     time.className = "message-time";
     time.dateTime = new Date(message.createdAt).toISOString();
     const parts = [formatTime(message.createdAt)];
-    if (message.updatedAt) parts.push("modifi?");
-    time.textContent = parts.join(" ? ");
+    if (message.updatedAt) parts.push("modifié");
+    time.textContent = parts.join(" · ");
     meta.append(time);
     if (outgoing) {
       const receipt = document.createElement("span");
       receipt.className = "message-receipt" + (message.readAt ? " read" : "");
-      receipt.textContent = message.readAt ? "Vu" : "Envoy?";
+      receipt.textContent = message.readAt ? "Vu" : "Envoyé";
       meta.append(receipt);
     }
     bubble.append(meta);
@@ -823,7 +1263,7 @@
         chip.type = "button";
         chip.className = "reaction-chip" + (users.includes(state.id) ? " mine" : "");
         chip.textContent = emoji + " " + users.length;
-        chip.title = users.includes(state.id) ? "Retirer ma r?action" : "R?agir";
+        chip.title = users.includes(state.id) ? "Retirer ma réaction" : "Réagir";
         chip.addEventListener("click", () => toggleReaction(message.id, emoji));
         reactionsRow.append(chip);
       }
@@ -833,21 +1273,12 @@
     const actions = document.createElement("div");
     actions.className = "message-actions";
 
-    const replyBtn = document.createElement("button");
-    replyBtn.type = "button";
-    replyBtn.className = "message-action";
-    replyBtn.textContent = "R?pondre";
-    replyBtn.addEventListener("click", () => {
-      setReplyTo(message.id);
-      if (!isMobileViewport()) messageInput.focus();
-    });
-    actions.append(replyBtn);
 
     const reactBtn = document.createElement("button");
     reactBtn.type = "button";
     reactBtn.className = "message-action";
-    reactBtn.textContent = "??";
-    reactBtn.setAttribute("aria-label", "R?agir");
+    reactBtn.textContent = "😊";
+    reactBtn.setAttribute("aria-label", "Réagir");
     actions.append(reactBtn);
 
     const reactionBar = document.createElement("div");
@@ -921,8 +1352,14 @@
 
   function renderMessages(contact) {
     clearTimeout(messageExpiryTimer);
+    const previousContactId = renderedContactId;
+    const previousScrollTop = messageArea.scrollTop;
+    const distanceFromBottom = messageArea.scrollHeight - messageArea.scrollTop - messageArea.clientHeight;
+    if (previousContactId !== contact.id) stopVoicePlayback();
+    renderedContactId = contact.id;
     messageArea.replaceChildren();
     if (!contact.messages.length) {
+      stopVoicePlayback();
       const empty = document.createElement("div");
       empty.className = "empty-conversation";
       const icon = document.createElement("span");
@@ -951,8 +1388,13 @@
       }
       renderMessage(message);
     }
-    messageArea.scrollTop = messageArea.scrollHeight;
+    if (previousContactId !== contact.id || distanceFromBottom < 80) {
+      messageArea.scrollTop = messageArea.scrollHeight;
+    } else {
+      messageArea.scrollTop = previousScrollTop;
+    }
     scheduleMessageActionExpiry(contact);
+    refreshVoicePlaybackUi();
   }
 
   function beginMessageEdit(messageId) {
@@ -1031,12 +1473,14 @@
     renderContacts();
     renderFriendRequests();
     renderFriendSuggestions();
+    renderHome();
     const contact = currentContact();
     const selectedExists = Boolean(contact);
     welcome.hidden = selectedExists;
     conversation.hidden = !selectedExists;
     if (!selectedExists) {
       shell.classList.remove("mobile-chat");
+      renderedContactId = null;
       return;
     }
     shell.classList.add("mobile-chat");
@@ -1044,8 +1488,11 @@
     chatId.textContent = contact.id;
     renderAvatar(chatAvatar, contact.name, contact.avatar);
     chatAvatar.style.background = colorFor(contact.id);
-    chatPresence.textContent = contact.isOnline ? "En ligne" : "Hors ligne";
-    chatPresence.classList.toggle("online", contact.isOnline);
+    chatPresence.textContent = contact.isTyping
+      ? "En train d'écrire..."
+      : contact.isOnline ? "En ligne" : "Hors ligne";
+    chatPresence.classList.toggle("online", contact.isOnline || Boolean(contact.isTyping));
+    chatPresence.classList.toggle("typing", Boolean(contact.isTyping));
     renderMessages(contact);
   }
 
@@ -1053,9 +1500,13 @@
     editingMessageId = null;
     state.selectedId = id;
     const contact = state.contacts.find((entry) => entry.id === id);
-    if (contact) contact.unreadCount = 0;
+    if (contact) {
+      contact.unreadCount = 0;
+      contact.isTyping = false;
+    }
     persist();
     render();
+    scheduleTypingStatusPoll(0);
     if (!isMobileViewport()) {
       messageInput.focus();
     } else {
@@ -1108,52 +1559,55 @@
       renderContacts();
       if (state.selectedId === id) renderMessages(contact);
     }
-    if (receivedMessage) playMessageSound();
+    if (receivedMessage) {
+      playMessageSound();
+      const latestIncoming = [...contact.messages].reverse().find((m) => m.from !== state.id);
+      if (latestIncoming) maybeNotifyIncomingMessage(contact, latestIncoming);
+    }
     setConnection("online", "Connecté au serveur");
   }
 
-  async function addMessage(type, content) {
+  async function addMessage(type, content, extra) {
     const contact = currentContact();
-    if (!contact || !ready) throw new Error("La conversation n'est pas pr?te.");
-    const payload = { to: contact.id, type, content };
-    if (replyToMessageId) payload.replyTo = replyToMessageId;
+    if (!contact || !ready) throw new Error("La conversation n'est pas prête.");
+    const payload = { to: contact.id, type, content, ...(extra && typeof extra === "object" ? extra : {}) };
     const result = await api("/messages", {
       method: "POST",
       body: JSON.stringify(payload)
     });
     contact.messages.push(result.message);
-    clearReplyTo();
     stopTypingPing();
     persist();
     render();
+    messageArea.scrollTop = messageArea.scrollHeight;
     if (!isMobileViewport()) messageInput.focus();
   }
 
-  async function sendFriendRequest(value) {
+  async function sendFriendRequest(value, feedbackEl = feedback) {
     const id = escapeCode(value);
     if (!/^CH-[A-Z0-9]{6}$/.test(id)) {
-      setFeedback("Format attendu : CH-XXXXXX.", "error");
-      return;
+      setFeedback("Format attendu : CH-XXXXXX.", "error", feedbackEl);
+      return false;
     }
     if (id === state.id) {
-      setFeedback("C'est votre propre identifiant.", "error");
-      return;
+      setFeedback("C'est votre propre identifiant.", "error", feedbackEl);
+      return false;
     }
     if (state.contacts.some((contact) => contact.id === id)) {
-      setFeedback("Vous êtes déjà amis avec ce compte.", "error");
-      return;
+      setFeedback("Vous êtes déjà amis avec ce compte.", "error", feedbackEl);
+      return false;
     }
-    setFeedback("Recherche du contact…", "");
+    setFeedback("Recherche du contact…", "", feedbackEl);
     let response;
     try {
       response = await createFriendRequest(id);
     } catch (error) {
       if (error.status === 404) {
-        setFeedback("Aucun compte ne correspond à cet identifiant.", "error");
-        return;
+        setFeedback("Aucun compte ne correspond à cet identifiant.", "error", feedbackEl);
+        return false;
       }
       if (error.status === 403 || error.status === 409) {
-        setFeedback(error.message, "error");
+        setFeedback(error.message, "error", feedbackEl);
         if (error.status === 409) {
           try {
             await sendPresenceHeartbeat();
@@ -1162,14 +1616,14 @@
             console.error("Impossible de synchroniser les demandes.", syncError);
           }
         }
-        return;
+        return false;
       }
       handleServerFailure(error, "Impossible d’envoyer la demande.");
-      return;
+      return false;
     }
 
-    contactInput.value = "";
-    setFeedback("Demande envoyée à " + response.request.name + ".", "success");
+    if (feedbackEl === feedback) contactInput.value = "";
+    setFeedback("Demande envoyée à " + response.request.name + ".", "success", feedbackEl);
     try {
       await syncFriendRequests(false);
     } catch (error) {
@@ -1177,6 +1631,7 @@
       setConnection("offline", "Serveur indisponible");
       showToast(error.message || "La demande est envoyée, mais la liste n’a pas pu être actualisée.");
     }
+    return true;
   }
 
   async function addSuggestedFriend(suggestion, button) {
@@ -1240,6 +1695,7 @@
         syncCursor: oldContact ? oldContact.syncCursor : undefined,
         unreadCount: friend.id === state.selectedId ? 0 : (friend.unreadCount || 0),
         isOnline: friend.isOnline === true,
+        isTyping: oldContact ? Boolean(oldContact.isTyping) : false,
         avatarVersion: friend.avatarVersion || null,
         avatar: oldContact && oldContact.avatarVersion === (friend.avatarVersion || null)
           ? oldContact.avatar
@@ -1355,7 +1811,7 @@
     voiceRecording = null;
     voiceButton.classList.remove("recording");
     voiceButton.setAttribute("aria-label", "Enregistrer une note vocale");
-    recordingHint.textContent = "Entr?e pour envoyer";
+    recordingHint.textContent = "Entrée pour envoyer";
   }
 
   async function handleExpiredSession(noticeMessage) {
@@ -1442,7 +1898,7 @@
     const y = avatarEditor.offsetY;
 
     ctx.clearRect(0, 0, size, size);
-    ctx.fillStyle = "#11141b";
+    ctx.fillStyle = "#12161b";
     ctx.fillRect(0, 0, size, size);
     ctx.drawImage(image, x, y, drawW, drawH);
 
@@ -1455,7 +1911,7 @@
     ctx.restore();
 
     ctx.save();
-    ctx.strokeStyle = "rgba(201,244,119,0.95)";
+    ctx.strokeStyle = "rgba(201,242,108,0.95)";
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(size / 2, size / 2, size / 2 - 6, 0, Math.PI * 2);
@@ -1517,7 +1973,7 @@
       renderAvatar(myAvatar, state.name, state.avatar);
       closeAvatarEditor();
       await syncFriendRequests(false);
-      showToast("Photo de profil mise ? jour.");
+      showToast("Photo de profil mise à jour.");
     } catch (error) {
       console.error("Impossible de modifier la photo de profil.", error);
       if (error.status === 400 || error.status === 413) showToast(error.message);
@@ -1840,6 +2296,76 @@
     }
   }
 
+  function renderBlockedUsers() {
+    blockedUsersList.replaceChildren();
+    if (!blockedUsers.length) {
+      blockedUsersStatus.textContent = "Aucun utilisateur bloqué.";
+      blockedUsersStatus.hidden = false;
+      return;
+    }
+    blockedUsersStatus.hidden = true;
+    for (const entry of blockedUsers) {
+      const item = document.createElement("li");
+      item.className = "friend-request-item";
+      const avatar = document.createElement("span");
+      avatar.className = "request-avatar";
+      avatar.textContent = initials(entry.name || entry.id);
+      avatar.style.background = colorFor(entry.id);
+      const copy = document.createElement("span");
+      copy.className = "request-copy";
+      const name = document.createElement("strong");
+      name.textContent = entry.name || entry.id;
+      const desc = document.createElement("span");
+      desc.textContent = entry.id;
+      copy.append(name, desc);
+      const actions = document.createElement("div");
+      actions.className = "request-actions";
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "request-action";
+      button.textContent = "Débloquer";
+      button.addEventListener("click", () => unblockUser(entry.id, button));
+      actions.append(button);
+      item.append(avatar, copy, actions);
+      blockedUsersList.append(item);
+    }
+  }
+
+  async function loadBlockedUsers() {
+    if (!ready) {
+      blockedUsers = [];
+      renderBlockedUsers();
+      return;
+    }
+    blockedUsersStatus.hidden = false;
+    blockedUsersStatus.textContent = "Chargement…";
+    try {
+      const response = await api("/blocks");
+      blockedUsers = Array.isArray(response.blocks) ? response.blocks : [];
+      renderBlockedUsers();
+    } catch (error) {
+      console.error("Impossible de charger les utilisateurs bloqués.", error);
+      blockedUsers = [];
+      blockedUsersStatus.hidden = false;
+      blockedUsersStatus.textContent = "Impossible de charger la liste des utilisateurs bloqués.";
+    }
+  }
+
+  async function unblockUser(userId, button) {
+    if (button) button.disabled = true;
+    try {
+      await api("/blocks/" + encodeURIComponent(userId), { method: "DELETE" });
+      blockedUsers = blockedUsers.filter((entry) => entry.id !== userId);
+      renderBlockedUsers();
+      showToast("Utilisateur débloqué.");
+      syncFriendRequests(false).catch(() => {});
+    } catch (error) {
+      console.error("Impossible de débloquer cet utilisateur.", error);
+      showToast("Impossible de débloquer cet utilisateur.");
+      if (button) button.disabled = false;
+    }
+  }
+
   function openAccountDialogModal() {
     accountPasswordForm.reset();
     regenerateRecoveryForm.reset();
@@ -1847,7 +2373,10 @@
     regenerateRecoveryFeedback.hidden = true;
     accountNewRecoveryResult.hidden = true;
     refreshAccountDialogUi();
+    updateNotificationUi();
+    renderBlockedUsers();
     accountDialog.showModal();
+    loadBlockedUsers();
   }
 
   async function saveAccountPassword(event) {
@@ -1955,6 +2484,66 @@
     }
   }
 
+  function removeFriend(contact) {
+    if (!contact) return;
+    pendingFriendRemoval = contact;
+    removeFriendName.textContent = contact.name;
+    if (!removeFriendDialog.open) removeFriendDialog.showModal();
+  }
+
+  async function performFriendRemoval() {
+    const contact = pendingFriendRemoval;
+    pendingFriendRemoval = null;
+    if (removeFriendDialog.open) removeFriendDialog.close();
+    if (!contact) return;
+    try {
+      await api("/friends/" + encodeURIComponent(contact.id), { method: "DELETE" });
+      state.contacts = state.contacts.filter((entry) => entry.id !== contact.id);
+      if (state.selectedId === contact.id) state.selectedId = null;
+      persist();
+      render();
+      showToast(contact.name + " a été retiré de vos amis.");
+      syncFriendRequests(false).catch(() => {});
+    } catch (error) {
+      console.error("Impossible de supprimer cet ami.", error);
+      handleServerFailure(error, "Impossible de supprimer cet ami.");
+    }
+  }
+
+  async function blockUser(userId, name) {
+    if (!userId) return;
+    if (!window.confirm("Bloquer " + (name || userId) + " ? Cette personne ne pourra plus vous contacter ni vous voir.")) return;
+    try {
+      await api("/blocks", { method: "POST", body: JSON.stringify({ userId }) });
+      state.contacts = state.contacts.filter((entry) => entry.id !== userId);
+      state.incomingRequests = state.incomingRequests.filter((entry) => entry.userId !== userId);
+      state.outgoingRequests = state.outgoingRequests.filter((entry) => entry.userId !== userId);
+      state.suggestions = state.suggestions.filter((entry) => entry.id !== userId);
+      if (state.selectedId === userId) state.selectedId = null;
+      persist();
+      render();
+      showToast((name || "Ce contact") + " a été bloqué.");
+      syncFriendRequests(false).catch(() => {});
+    } catch (error) {
+      console.error("Impossible de bloquer cet utilisateur.", error);
+      if (error.status === 404 || error.status === 409 || error.status === 400) showToast(error.message);
+      else handleServerFailure(error, "Impossible de bloquer cet utilisateur.");
+    }
+  }
+
+  async function reportUser(userId, name) {
+    const reason = window.prompt("Signaler " + (name || userId) + ". Motif (spam, harcèlement, autre) :", "");
+    if (reason === null) return;
+    const trimmed = reason.trim().slice(0, 500);
+    if (!trimmed) { showToast("Indiquez un motif."); return; }
+    try {
+      await api("/reports", { method: "POST", body: JSON.stringify({ userId, reason: trimmed }) });
+      showToast("Signalement envoyé. Merci.");
+    } catch (error) {
+      console.error("Impossible d'envoyer le signalement.", error);
+      handleServerFailure(error, "Impossible d'envoyer le signalement.");
+    }
+  }
   async function respondToFriendRequest(request, decision, button) {
     button.disabled = true;
     try {
@@ -1980,29 +2569,134 @@
     }
   }
 
-  function setFeedback(message, kind) {
-    feedback.textContent = message;
-    feedback.className = "form-feedback" + (kind ? " " + kind : "");
+  async function cancelSentFriendRequest(request, button) {
+    button.disabled = true;
+    try {
+      await api("/friend-requests/" + encodeURIComponent(request.id), { method: "DELETE" });
+      state.outgoingRequests = state.outgoingRequests.filter((entry) => entry.id !== request.id);
+      persist();
+      render();
+      showToast("Demande d’ami annulée.");
+    } catch (error) {
+      console.error("Impossible d’annuler la demande d’amitié.", error);
+      if (error.status === 404 || error.status === 409) {
+        showToast(error.message);
+        try {
+          await syncFriendRequests(false);
+        } catch (syncError) {
+          handleServerFailure(syncError, "Impossible d’actualiser les demandes.");
+        }
+      } else {
+        handleServerFailure(error, "Impossible d’annuler cette demande.");
+      }
+      if (button.isConnected) button.disabled = false;
+    }
+  }
+
+  function setFeedback(message, kind, target) {
+    const element = target || feedback;
+    if (element === feedback && feedbackTimer) {
+      clearTimeout(feedbackTimer);
+      feedbackTimer = undefined;
+    }
+    element.textContent = message;
+    element.classList.add("form-feedback");
+    element.classList.toggle("success", kind === "success");
+    element.classList.toggle("error", kind === "error");
+    if (element === feedback && kind === "success" && message) {
+      feedbackTimer = setTimeout(() => {
+        if (feedback.classList.contains("success") && feedback.textContent === message) {
+          setFeedback("Ajoutez une personne avec son identifiant.", "");
+        }
+      }, 4000);
+    }
+  }
+
+  function scheduleBackgroundSync(delay = backgroundSyncDelay) {
+    clearTimeout(backgroundSyncTimer);
+    backgroundSyncTimer = null;
+    if (!ready || document.hidden) return;
+    backgroundSyncTimer = setTimeout(runBackgroundSync, delay);
+  }
+
+  async function runBackgroundSync() {
+    backgroundSyncTimer = null;
+    if (!ready || document.hidden || backgroundSyncInFlight) return;
+    backgroundSyncInFlight = true;
+    let syncError = null;
+    try {
+      try {
+        await syncFriendRequests(true);
+      } catch (error) {
+        syncError = error;
+      }
+      const conversationId = state.selectedId;
+      if (!syncError && conversationId) {
+        try {
+          await syncConversation(conversationId, true);
+        } catch (error) {
+          if (error.status === 403 || error.status === 404) {
+            await handleConversationFailure(conversationId, error);
+          } else {
+            syncError = error;
+          }
+        }
+      }
+
+      if (syncError) {
+        if (syncError.status === 401) {
+          handleServerFailure(syncError, "Impossible de synchroniser vos conversations.");
+        } else {
+          backgroundSyncDelay = Math.min(backgroundSyncDelay * 2, MAX_BACKGROUND_BACKOFF_MS);
+          if (!backgroundSyncFailureNotified) {
+            backgroundSyncFailureNotified = true;
+            handleServerFailure(syncError, "Impossible de synchroniser vos conversations.");
+          } else {
+            console.error("Synchronisation en arrière-plan interrompue.", syncError);
+            setConnection("offline", "Serveur indisponible");
+          }
+        }
+      } else {
+        backgroundSyncDelay = BACKGROUND_SYNC_INTERVAL_MS;
+        backgroundSyncFailureNotified = false;
+      }
+    } finally {
+      backgroundSyncInFlight = false;
+      if (ready && !document.hidden) scheduleBackgroundSync(backgroundSyncDelay);
+    }
+  }
+
+  function suspendBackgroundWork() {
+    clearTimeout(backgroundSyncTimer);
+    backgroundSyncTimer = null;
+    clearTimeout(typingStatusTimer);
+    typingStatusTimer = null;
+    if (typingTimer) stopTypingPing();
+  }
+
+  function resumeForegroundWork() {
+    if (!ready || document.hidden) return;
+    const now = Date.now();
+    if (now - lastForegroundResumeAt < 800) return;
+    lastForegroundResumeAt = now;
+    renewPresence();
+    backgroundSyncDelay = BACKGROUND_SYNC_INTERVAL_MS;
+    backgroundSyncFailureNotified = false;
+    scheduleBackgroundSync(0);
+    scheduleTypingStatusPoll(0);
   }
 
   function startBackgroundSync() {
-    if (pollingStarted) return;
-    pollingStarted = true;
-    setInterval(() => {
-      if (!ready) return;
-      syncFriendRequests(true).catch((error) => {
-        console.error("Impossible de synchroniser les demandes d’amitié.", error);
-        handleServerFailure(error, "Impossible de synchroniser les demandes.");
-      });
-      if (state.selectedId) {
-        syncConversation(state.selectedId, true).catch((error) => {
-          handleConversationFailure(state.selectedId, error);
-        });
-      }
-    }, 2500);
-    setInterval(() => {
-      renewPresence();
-    }, PRESENCE_HEARTBEAT_MS);
+    if (!pollingStarted) {
+      pollingStarted = true;
+      setInterval(() => {
+        if (!document.hidden) renewPresence();
+      }, PRESENCE_HEARTBEAT_MS);
+    }
+    backgroundSyncDelay = BACKGROUND_SYNC_INTERVAL_MS;
+    backgroundSyncFailureNotified = false;
+    scheduleBackgroundSync(BACKGROUND_SYNC_INTERVAL_MS);
+    scheduleTypingStatusPoll(0);
   }
 
   async function completeSessionSetup() {
@@ -2113,15 +2807,23 @@
       inputOffset += chunk.length;
     }
 
-    const sampleRate = 24000;
-    const ratio = sourceSampleRate / sampleRate;
-    const output = new Int16Array(Math.floor(input.length / ratio));
+    const nativeRate = Math.round(Number(sourceSampleRate)) || 48000;
+    const sampleRate = Math.min(48000, Math.max(8000, nativeRate));
+    const ratio = nativeRate / sampleRate;
+    const outputLength = ratio === 1 ? input.length : Math.floor(input.length / ratio);
+    const output = new Int16Array(outputLength);
     for (let index = 0; index < output.length; index++) {
-      const start = Math.floor(index * ratio);
-      const end = Math.min(input.length, Math.max(start + 1, Math.floor((index + 1) * ratio)));
-      let total = 0;
-      for (let sampleIndex = start; sampleIndex < end; sampleIndex++) total += input[sampleIndex];
-      const sample = Math.max(-1, Math.min(1, total / (end - start)));
+      let sample;
+      if (ratio === 1) {
+        sample = input[index];
+      } else {
+        const start = Math.floor(index * ratio);
+        const end = Math.min(input.length, Math.max(start + 1, Math.floor((index + 1) * ratio)));
+        let total = 0;
+        for (let sampleIndex = start; sampleIndex < end; sampleIndex++) total += input[sampleIndex];
+        sample = total / (end - start);
+      }
+      sample = Math.max(-1, Math.min(1, sample));
       output[index] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
     }
 
@@ -2173,7 +2875,7 @@
       const processor = audioContext.createScriptProcessor(4096, 1, 1);
       const silentOutput = audioContext.createGain();
       silentOutput.gain.value = 0;
-      const session = { audioContext, stream, source, processor, silentOutput, chunks: [], active: true, startedAt: Date.now(), level: 0 };
+      const session = { audioContext, stream, source, processor, silentOutput, chunks: [], active: true, startedAt: Date.now(), level: 0, waveform: [] };
       processor.addEventListener("audioprocess", (event) => {
         if (!session.active) return;
         const input = event.inputBuffer.getChannelData(0);
@@ -2182,14 +2884,18 @@
         for (let i = 0; i < input.length; i += 16) sum += Math.abs(input[i]);
         const instant = sum / Math.ceil(input.length / 16);
         session.level = session.level * 0.75 + instant * 0.25;
+        // capture coarse waveform point (~every buffer)
+        let peak = 0;
+        for (let i = 0; i < input.length; i += 64) { const v = Math.abs(input[i]); if (v > peak) peak = v; }
+        session.waveform.push(Math.min(1, peak * 2.2));
       });
       source.connect(processor);
       processor.connect(silentOutput);
       silentOutput.connect(audioContext.destination);
       voiceRecording = session;
       voiceButton.classList.add("recording");
-      voiceButton.setAttribute("aria-label", "Arr?ter l'enregistrement");
-      recordingHint.textContent = "Touchez le micro pour arr?ter";
+      voiceButton.setAttribute("aria-label", "Arrêter l'enregistrement");
+      recordingHint.textContent = "Touchez le micro pour arrêter";
       try { showRecordingUi(); } catch (uiError) { console.warn("UI enregistrement indisponible.", uiError); }
       recordingTimeout = setTimeout(stopRecording, 20000);
     } catch (error) {
@@ -2197,25 +2903,25 @@
       try { hideRecordingUi(); } catch (uiError) { /* ignore */ }
       voiceButton.classList.remove("recording");
       voiceButton.setAttribute("aria-label", "Enregistrer une note vocale");
-      recordingHint.textContent = "Entr?e pour envoyer";
+      recordingHint.textContent = "Entrée pour envoyer";
       if (stream) stream.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== "closed") {
         audioContext.close().catch((closeError) => console.warn("Impossible de fermer l'enregistreur vocal.", closeError));
       }
       voiceRecording = null;
-      console.error("Impossible d'acc?der au microphone.", error);
+      console.error("Impossible d'accéder au microphone.", error);
       const name = error && error.name ? error.name : "";
-      let message = "Impossible de d?marrer l'enregistrement vocal.";
+      let message = "Impossible de démarrer l'enregistrement vocal.";
       if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-        message = "Autorisez l'acc?s au microphone pour enregistrer une note vocale.";
+        message = "Autorisez l'accès au microphone pour enregistrer une note vocale.";
       } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-        message = "Aucun micro d?tect? sur cet appareil.";
+        message = "Aucun micro détecté sur cet appareil.";
       } else if (name === "NotReadableError" || name === "TrackStartError") {
-        message = "Le micro est d?j? utilis? par une autre application.";
+        message = "Le micro est déjà utilisé par une autre application.";
       } else if (name === "SecurityError") {
-        message = "L'acc?s au micro est bloqu? par le navigateur (HTTPS requis).";
+        message = "L'accès au micro est bloqué par le navigateur (HTTPS requis).";
       } else if (error && error.message) {
-        message = "Impossible de d?marrer l'enregistrement vocal (" + error.message + ").";
+        message = "Impossible de démarrer l'enregistrement vocal (" + error.message + ").";
       }
       showToast(message);
     }
@@ -2234,26 +2940,40 @@
     voiceButton.classList.remove("recording");
     voiceButton.setAttribute("aria-label", "Enregistrer une note vocale");
     hideRecordingUi();
-    recordingHint.textContent = "Entr?e pour envoyer";
-    const blob = encodeVoiceNote(session.chunks, session.audioContext.sampleRate);
+    recordingHint.textContent = "Entrée pour envoyer";
+    const sourceSampleRate = session.audioContext.sampleRate;
+    const sampleCount = session.chunks.reduce((length, chunk) => length + chunk.length, 0);
+    const durationMs = Math.max(1, Math.round(sampleCount / sourceSampleRate * 1000));
+    const waveform = [];
+    if (session.waveform.length) {
+      const barCount = Math.min(40, session.waveform.length);
+      for (let index = 0; index < barCount; index++) {
+        const start = Math.floor(index * session.waveform.length / barCount);
+        const end = Math.max(start + 1, Math.floor((index + 1) * session.waveform.length / barCount));
+        let peak = 0;
+        for (let point = start; point < end; point++) peak = Math.max(peak, session.waveform[point]);
+        waveform.push(Math.max(0.08, Math.min(1, Math.round(peak * 100) / 100)));
+      }
+    }
+    const blob = encodeVoiceNote(session.chunks, sourceSampleRate);
     session.chunks = [];
     session.audioContext.close().catch((error) => console.warn("Impossible de fermer l'enregistreur vocal.", error));
     if (!blob || blob.size <= 44) {
-      showToast("Aucun son n'a ?t? enregistr?. R?essayez.");
+      showToast("Aucun son n'a été enregistré. Réessayez.");
       return;
     }
     const reader = new FileReader();
     reader.addEventListener("load", async () => {
       try {
-        if (typeof reader.result !== "string") throw new Error("Impossible de pr?parer la note vocale.");
-        await addMessage("audio", reader.result);
+        if (typeof reader.result !== "string") throw new Error("Impossible de préparer la note vocale.");
+        await addMessage("audio", reader.result, { durationMs, waveform });
       } catch (error) {
         const contact = currentContact();
         if (contact) handleConversationFailure(contact.id, error);
         else handleServerFailure(error, "Impossible d'envoyer cette note vocale.");
       }
     });
-    reader.addEventListener("error", () => showToast("Impossible de pr?parer la note vocale."));
+    reader.addEventListener("error", () => showToast("Impossible de préparer la note vocale."));
     reader.readAsDataURL(blob);
   }
 
@@ -2309,11 +3029,42 @@
   loginForm.addEventListener("submit", submitLoginForm);
   recoverForm.addEventListener("submit", submitRecoverForm);
   onboardingDialog.addEventListener("cancel", (event) => event.preventDefault());
+
+  function closeChatMenu() {
+    if (!chatMenu) return;
+    chatMenu.hidden = true;
+    if (chatMenuButton) chatMenuButton.setAttribute("aria-expanded", "false");
+  }
+  if (chatMenuButton) {
+    chatMenuButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!chatMenu) return;
+      const open = chatMenu.hidden;
+      chatMenu.hidden = !open;
+      chatMenuButton.setAttribute("aria-expanded", String(open));
+    });
+  }
+  if (removeFriendButton) removeFriendButton.addEventListener("click", async () => { closeChatMenu(); const c=currentContact(); if(c) await removeFriend(c); });
+  if (blockContactButton) blockContactButton.addEventListener("click", async () => { closeChatMenu(); const c=currentContact(); if(c) await blockUser(c.id, c.name); });
+  if (reportContactButton) reportContactButton.addEventListener("click", async () => { closeChatMenu(); const c=currentContact(); if(c) await reportUser(c.id, c.name); });
+  document.addEventListener("click", (event) => {
+    if (!chatMenu || chatMenu.hidden) return;
+    if (event.target.closest(".chat-menu-wrap")) return;
+    closeChatMenu();
+  });
+
   openAccountModal.addEventListener("click", openAccountDialogModal);
+  enableNotificationsButton.addEventListener("click", enableBrowserNotifications);
   closeAccountDialog.addEventListener("click", () => accountDialog.close());
   accountDialog.addEventListener("click", (event) => {
     if (event.target === accountDialog) accountDialog.close();
   });
+  cancelRemoveFriend.addEventListener("click", () => removeFriendDialog.close());
+  confirmRemoveFriendButton.addEventListener("click", performFriendRemoval);
+  removeFriendDialog.addEventListener("click", (event) => {
+    if (event.target === removeFriendDialog) removeFriendDialog.close();
+  });
+  removeFriendDialog.addEventListener("close", () => { pendingFriendRemoval = null; });
   accountPasswordForm.addEventListener("submit", saveAccountPassword);
   regenerateRecoveryForm.addEventListener("submit", submitRegenerateRecovery);
   logoutQuickButton.addEventListener("click", performLogout);
@@ -2421,7 +3172,44 @@
     contactInput.setSelectionRange(start, start);
     setFeedback("Ajoutez une personne avec son identifiant.", "");
   });
-  document.getElementById("welcomeAddButton").addEventListener("click", () => contactInput.focus());
+  if (homeContactId) {
+    homeContactId.addEventListener("input", () => {
+      const start = homeContactId.selectionStart;
+      homeContactId.value = homeContactId.value.toUpperCase();
+      homeContactId.setSelectionRange(start, start);
+      setFeedback("", "", homeFriendFeedback);
+    });
+  }
+  if (homeAddForm) {
+    homeAddForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const submit = homeAddForm.querySelector("button[type='submit']");
+      submit.disabled = true;
+      let sent = false;
+      try {
+        sent = await sendFriendRequest(homeContactId.value, homeFriendFeedback);
+      } finally {
+        submit.disabled = false;
+      }
+      if (sent) homeContactId.value = "";
+    });
+  }
+  if (homePrimaryButton) {
+    homePrimaryButton.addEventListener("click", () => {
+      if (!ready || !connectionAvailable) return;
+      const target = recentContacts(1)[0];
+      if (target) selectContact(target.id).catch((error) => handleConversationFailure(target.id, error));
+      else homeContactId.focus();
+    });
+  }
+  if (homeAddShortcut) {
+    homeAddShortcut.addEventListener("click", () => homeContactId.focus());
+  }
+  if (homeCopyCode) {
+    homeCopyCode.addEventListener("click", () => {
+      copyText(state.id, "Identifiant copié !", "La copie n'est pas disponible. Votre code est " + state.id);
+    });
+  }
   document.getElementById("backButton").addEventListener("click", () => {
     editingMessageId = null;
     state.selectedId = null;
@@ -2612,7 +3400,6 @@
     };
   }
 
-  document.getElementById("cancelReply").addEventListener("click", clearReplyTo);
   messageInput.addEventListener("input", () => {
     if (messageInput.value.trim()) scheduleTypingPing(); else stopTypingPing();
   });
@@ -2642,9 +3429,12 @@
   document.addEventListener("keydown", unlockMessageSound, { once: true });
 
   render();
-  window.addEventListener("focus", renewPresence);
+  window.addEventListener("focus", resumeForegroundWork);
+  window.addEventListener("online", resumeForegroundWork);
+  window.addEventListener("offline", () => setConnection("offline", "Connexion perdue"));
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) renewPresence();
+    if (document.hidden) suspendBackgroundWork();
+    else resumeForegroundWork();
   });
 
   initialize();

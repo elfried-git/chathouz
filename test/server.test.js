@@ -146,12 +146,44 @@ test("les comptes inscrits peuvent échanger des messages authentifiés", async 
   });
   assert.equal(duplicateRequest.status, 409);
 
+  const cancelByRecipient = await request("/api/friend-requests/" + createdRequest.body.request.id, {
+    method: "DELETE",
+    headers: authHeaders(bob)
+  });
+  assert.equal(cancelByRecipient.status, 404);
+  const cancelledRequest = await request("/api/friend-requests/" + createdRequest.body.request.id, {
+    method: "DELETE",
+    headers: authHeaders(alice)
+  });
+  assert.equal(cancelledRequest.status, 200);
+  const afterCancelAlice = await request("/api/friend-requests", { headers: authHeaders(alice) });
+  assert.equal(afterCancelAlice.body.outgoing.length, 0);
+  const afterCancelBob = await request("/api/friend-requests", { headers: authHeaders(bob) });
+  assert.equal(afterCancelBob.body.incoming.length, 0);
+  const cancelAgain = await request("/api/friend-requests/" + createdRequest.body.request.id, {
+    method: "DELETE",
+    headers: authHeaders(alice)
+  });
+  assert.equal(cancelAgain.status, 404);
+
+  const recreatedRequest = await request("/api/friend-requests", {
+    method: "POST",
+    headers: authHeaders(alice),
+    body: JSON.stringify({ to: bob.id })
+  });
+  assert.equal(recreatedRequest.status, 201);
+
   const approved = await request(
-    "/api/friend-requests/" + createdRequest.body.request.id + "/accept",
+    "/api/friend-requests/" + recreatedRequest.body.request.id + "/accept",
     { method: "POST", headers: authHeaders(bob), body: "{}" }
   );
   assert.equal(approved.status, 200);
   assert.equal(approved.body.status, "accepted");
+  const cancelApproved = await request("/api/friend-requests/" + recreatedRequest.body.request.id, {
+    method: "DELETE",
+    headers: authHeaders(alice)
+  });
+  assert.equal(cancelApproved.status, 409);
 
   const avatarData = "data:image/jpeg;base64,Zm9v";
   const uploadedAvatar = await request("/api/me/avatar", {
