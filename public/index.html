@@ -6,9 +6,24 @@
     <meta name="theme-color" content="#07090b">
     <title>Chathouz — Messagerie privée</title>
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
-    <link rel="stylesheet" href="styles.css?v=20261209-nocturne-editorial">
+    <link rel="stylesheet" href="styles.css?v=20261209-login-prefill-2">
   </head>
   <body>
+    <div class="app-splash" id="appSplash" aria-busy="true">
+      <div class="app-splash-inner">
+        <div class="app-splash-emblem">
+          <span class="app-splash-glow" aria-hidden="true"></span>
+          <img src="/logo.svg" alt="" width="72" height="72">
+        </div>
+        <p class="app-splash-wordmark" aria-hidden="true">chat<span>houz</span></p>
+        <p class="app-splash-caption">Messagerie privée</p>
+        <div class="app-splash-track" id="appSplashProgress" role="progressbar" aria-label="Progression du chargement" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8">
+          <span class="app-splash-bar" id="appSplashBar"></span>
+        </div>
+        <p class="app-splash-status" id="appSplashStatus" role="status" aria-live="polite">Chargement de votre espace…</p>
+      </div>
+    </div>
+
     <main class="app-shell">
       <aside class="sidebar" id="sidebar">
         <header class="brand">
@@ -275,7 +290,7 @@
 
         <div id="loginView" hidden>
           <h2>Connexion</h2>
-          <p class="onboarding-intro">Un seul appareil connecté à la fois.</p>
+          <p class="onboarding-intro" id="loginIntro">Un seul appareil connecté à la fois.</p>
           <form id="loginForm">
             <label for="loginId">Identifiant</label>
             <input id="loginId" name="username" type="text" maxlength="9" autocomplete="username" placeholder="CH-AB12CD" spellcheck="false" required>
@@ -423,6 +438,6 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=20261209-nocturne-editorial"></script>
+    <script src="app.js?v=20261209-login-prefill-2"></script>
   </body>
 </html>

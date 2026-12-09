@@ -2,6 +2,7 @@
   "use strict";
 
   const STORAGE_KEY = "chathouz-state-v1";
+  const LAST_ACCOUNT_KEY = "chathouz-last-account-id";
   const COLORS = ["#8062dc", "#de7c89", "#4ea8a0", "#d6964e", "#6189d6", "#b96fb4", "#64a77c"];
   const EMOJI_GROUPS = [
     { id: "smileys", icon: "😀", name: "Smileys", items: ["😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","🫠","😉","😊","😇","🥰","😍","🤩","😘","😗","☺️","😚","😙","🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🫢","🫣","🤫","🤔","🫡","🤐","🤨","😐","😑","😶","🫥","😶‍🌫️","😏","😒","🙄","😬","😮‍💨","🤥","😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","😵‍💫","🤯","🤠","🥳","🥸","😎","🤓","🧐","😕","🫤","😟","🙁","☹️","😮","😯","😲","😳","🥺","🥹","😦","😧","😨","😰","😥","😢","😭","😱","😖","😣","😞","😓","😩","😫","🥱","😤","😡","😠","🤬","😈","👿","💀","☠️","💩","🤡","👹","👺","👻","👽","👾","🤖","😺","😸","😹","😻","😼","😽","🙀","😿","😾"] },
@@ -25,7 +26,14 @@
   const TYPING_POLL_INTERVAL_MS = 1500;
   const TYPING_EXPIRY_MS = 4500;
   const API_TIMEOUT_MS = 15000;
+  const SPLASH_MIN_MS = 1050;
+  const SPLASH_EXIT_MS = 420;
+  const splashStartedAt = performance.now();
   const shell = document.querySelector(".app-shell");
+  const appSplash = document.getElementById("appSplash");
+  const appSplashProgress = document.getElementById("appSplashProgress");
+  const appSplashBar = document.getElementById("appSplashBar");
+  const appSplashStatus = document.getElementById("appSplashStatus");
   const contactList = document.getElementById("contactList");
   const contactCount = document.getElementById("contactCount");
   const myCode = document.getElementById("myCode");
@@ -76,6 +84,7 @@
   const copyCreatedRecoveryKey = document.getElementById("copyCreatedRecoveryKey");
   const finishCreatedAccount = document.getElementById("finishCreatedAccount");
   const loginView = document.getElementById("loginView");
+  const loginIntro = document.getElementById("loginIntro");
   const loginForm = document.getElementById("loginForm");
   const loginIdInput = document.getElementById("loginId");
   const loginPasswordInput = document.getElementById("loginPassword");
@@ -152,7 +161,41 @@
   const homePrimaryButton = document.getElementById("homePrimaryButton");
   const homeAddShortcut = document.getElementById("homeAddShortcut");
   const homeCopyCode = document.getElementById("homeCopyCode");
+  let splashPromise = null;
   let toastTimer;
+
+  function updateSplash(progress, label) {
+    if (!appSplash || appSplash.hidden) return;
+    const next = Math.max(8, Math.min(100, Math.round(progress)));
+    appSplashBar.style.width = next + "%";
+    appSplashProgress.setAttribute("aria-valuenow", String(next));
+    if (label) appSplashStatus.textContent = label;
+  }
+
+  function hideSplash() {
+    if (splashPromise) return splashPromise;
+    if (!appSplash) {
+      splashPromise = Promise.resolve();
+      return splashPromise;
+    }
+    updateSplash(88, "Presque prêt…");
+    const remaining = Math.max(0, SPLASH_MIN_MS - (performance.now() - splashStartedAt));
+    splashPromise = new Promise((resolve) => {
+      setTimeout(() => {
+        updateSplash(100, "Bienvenue.");
+        setTimeout(() => {
+          appSplash.classList.add("is-leaving");
+          appSplash.setAttribute("aria-busy", "false");
+          setTimeout(() => {
+            appSplash.hidden = true;
+            resolve();
+          }, SPLASH_EXIT_MS);
+        }, 180);
+      }, remaining);
+    });
+    return splashPromise;
+  }
+
   let feedbackTimer;
   let voiceRecording = null;
   let recordingTimeout = null;
@@ -248,6 +291,30 @@
     };
   }
 
+  function normalizeAccountId(value) {
+    const normalized = typeof value === "string" ? value.trim().toUpperCase() : "";
+    return /^CH-[A-Z0-9]{6}$/.test(normalized) ? normalized : null;
+  }
+
+  function rememberAccountId(value) {
+    const normalized = normalizeAccountId(value);
+    try {
+      if (normalized) localStorage.setItem(LAST_ACCOUNT_KEY, normalized);
+      else localStorage.removeItem(LAST_ACCOUNT_KEY);
+    } catch (error) {
+      console.warn("Impossible de mémoriser l'identifiant sur cet appareil.", error);
+    }
+  }
+
+  function getRememberedAccountId() {
+    try {
+      return normalizeAccountId(localStorage.getItem(LAST_ACCOUNT_KEY));
+    } catch (error) {
+      console.warn("Impossible de lire l'identifiant mémorisé.", error);
+      return null;
+    }
+  }
+
   function loadState() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -286,6 +353,7 @@
   let state = loadState();
 
   function persist() {
+    if (state.id) rememberAccountId(state.id);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         id: state.id,
@@ -2136,6 +2204,7 @@
       editingMessageId = null;
       discardVoiceRecording();
       if (accountDialog.open) accountDialog.close();
+      rememberAccountId(state.id);
       state = createEmptyState();
       localStorage.removeItem(STORAGE_KEY);
       render();
@@ -2307,6 +2376,14 @@
     }
   }
 
+  function syncLoginIntro() {
+    if (!loginIntro) return;
+    const enteredId = normalizeAccountId(loginIdInput.value);
+    loginIntro.textContent = enteredId && enteredId === getRememberedAccountId()
+      ? "Identifiant mémorisé sur cet appareil. Saisissez votre mot de passe."
+      : "Un seul appareil connecté à la fois.";
+  }
+
   function setAuthView(viewName, options) {
     const legacyOnboarding = Boolean(options && options.legacyOnboarding);
     authTabs.hidden = legacyOnboarding || viewName === "created";
@@ -2319,6 +2396,7 @@
     accountCreatedView.hidden = viewName !== "created";
     loginView.hidden = viewName !== "login";
     recoverView.hidden = viewName !== "recover";
+    syncLoginIntro();
 
     onboardingFeedback.hidden = true;
     loginFeedback.hidden = true;
@@ -2336,7 +2414,8 @@
     }
   }
 
-  function openAuthDialog(mode, options) {
+  async function openAuthDialog(mode, options) {
+    await hideSplash();
     onboardingForm.reset();
     loginForm.reset();
     recoverForm.reset();
@@ -2346,6 +2425,10 @@
     if (options && options.defaultName) {
       onboardingNameInput.value = options.defaultName;
     }
+    if (mode === "login") {
+      const rememberedId = getRememberedAccountId();
+      if (rememberedId) loginIdInput.value = rememberedId;
+    }
     setAuthView(mode, options);
     if (options && options.notice && mode === "login") {
       loginFeedback.textContent = options.notice;
@@ -2353,7 +2436,7 @@
     }
     if (!onboardingDialog.open) onboardingDialog.showModal();
     if (mode === "register") onboardingNameInput.focus();
-    else if (mode === "login") loginIdInput.focus();
+    else if (mode === "login") (loginIdInput.value ? loginPasswordInput : loginIdInput).focus();
     else if (mode === "recover") recoverIdInput.focus();
     return new Promise((resolve) => {
       onboardingResolve = resolve;
@@ -2361,6 +2444,10 @@
   }
 
   function resolveAuthDialog() {
+    loginPasswordInput.value = "";
+    onboardingPasswordInput.value = "";
+    recoverKeyInput.value = "";
+    recoverNewPasswordInput.value = "";
     if (onboardingDialog.open) onboardingDialog.close();
     const resolve = onboardingResolve;
     onboardingResolve = null;
@@ -2762,6 +2849,7 @@
 
   async function performLogout() {
     if (!state.id) return;
+    rememberAccountId(state.id);
     if (!state.hasPassword) {
       const confirmed = window.confirm(
         "Aucun mot de passe défini pour " + state.id +
@@ -3033,6 +3121,7 @@
   }
 
   async function initialize() {
+    updateSplash(26, "Connexion au serveur…");
     setConnection("connecting", "Connexion au serveur…");
     let needsOnboarding = false;
     try {
@@ -3048,6 +3137,7 @@
           state.sessionCreatedAt = account.sessionCreatedAt || null;
           state.lastBlockedAttempt = account.lastBlockedAttempt || null;
           needsOnboarding = account.needsOnboarding === true;
+          updateSplash(58, "Session vérifiée…");
         } catch (error) {
           if (error.status !== 401) throw error;
           state = createEmptyState();
@@ -3060,7 +3150,8 @@
       if (!state.id) {
         await api("/health");
         setConnection("connecting", "Connectez-vous ou créez un compte…");
-        await openAuthDialog("register");
+        updateSplash(64, "Serveur prêt…");
+        await openAuthDialog(getRememberedAccountId() ? "login" : "register");
       } else if (needsOnboarding) {
         const savedName = getSavedOnboardingName(state.name);
         if (savedName && state.hasPassword) {
@@ -3079,10 +3170,12 @@
         }
       }
 
+      updateSplash(72, "Chargement de votre espace…");
       await completeSessionSetup();
     } catch (error) {
       console.error("Impossible de démarrer la session Chathouz.", error);
       setConnection("offline", "Serveur indisponible");
+      updateSplash(100, "Serveur indisponible.");
       showToast("Impossible de joindre le serveur. Vérifiez votre connexion puis rechargez la page.");
     }
   }
@@ -3329,8 +3422,12 @@
     onboardingNameInput.focus();
   });
   tabLogin.addEventListener("click", () => {
+    if (!loginIdInput.value) {
+      const rememberedId = getRememberedAccountId();
+      if (rememberedId) loginIdInput.value = rememberedId;
+    }
     setAuthView("login");
-    loginIdInput.focus();
+    (loginIdInput.value ? loginPasswordInput : loginIdInput).focus();
   });
   openRecoverView.addEventListener("click", () => {
     recoverIdInput.value = loginIdInput.value;
@@ -3344,6 +3441,7 @@
   });
   finishCreatedAccount.addEventListener("click", resolveAuthDialog);
   onboardingForm.addEventListener("submit", saveOnboardingForm);
+  loginIdInput.addEventListener("input", syncLoginIntro);
   loginForm.addEventListener("submit", submitLoginForm);
   recoverForm.addEventListener("submit", submitRecoverForm);
   onboardingDialog.addEventListener("cancel", (event) => event.preventDefault());
@@ -3755,5 +3853,14 @@
     else resumeForegroundWork();
   });
 
-  initialize();
+  async function bootstrap() {
+    updateSplash(16, "Initialisation de Chathouz…");
+    try {
+      await initialize();
+    } finally {
+      await hideSplash();
+    }
+  }
+
+  bootstrap();
 })();
