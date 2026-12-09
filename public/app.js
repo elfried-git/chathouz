@@ -19,8 +19,11 @@
   const MESSAGE_ACTION_WINDOW_MS = 20 * 60 * 1000;
   const PRESENCE_HEARTBEAT_MS = 10 * 1000;
   const BACKGROUND_SYNC_INTERVAL_MS = 2500;
+  const REALTIME_SYNC_INTERVAL_MS = 30000;
   const MAX_BACKGROUND_BACKOFF_MS = 30000;
+  const REALTIME_RECONNECT_MAX_MS = 30000;
   const TYPING_POLL_INTERVAL_MS = 1500;
+  const TYPING_EXPIRY_MS = 4500;
   const API_TIMEOUT_MS = 15000;
   const shell = document.querySelector(".app-shell");
   const contactList = document.getElementById("contactList");
@@ -215,6 +218,13 @@
   let lastNotifiedKey = "";
   let notificationPrompted = false;
   let blockedUsers = [];
+  let realtimeSocket = null;
+  let realtimeReady = false;
+  let realtimeAttempts = 0;
+  let realtimeConnectInFlight = false;
+  let reconnectTimer = null;
+  let friendsRefreshTimer = null;
+  const typingExpiryTimers = new Map();
   const QUICK_REACTIONS = ["❤️","😂","😮","😢","👍","🔥"];
   const NOTIFICATIONS_PREF_KEY = "chathouz-notifications-enabled";
 
@@ -453,6 +463,302 @@
     }
   }
 
+  function connectionLabel() {
+    return realtimeReady ? "Temps réel" : "Connecté au serveur";
+  }
+
+  function syncIntervalMs() {
+    return realtimeReady ? REALTIME_SYNC_INTERVAL_MS : BACKGROUND_SYNC_INTERVAL_MS;
+  }
+
+  function sendRealtimePayload(payload) {
+    const socket = realtimeSocket;
+    if (!realtimeReady || !socket || socket.readyState !== WebSocket.OPEN) return false;
+    try {
+      socket.send(JSON.stringify(payload));
+      return true;
+    } catch (error) {
+      console.warn("Envoi temps réel impossible.", error);
+      return false;
+    }
+  }
+
+  function markSelectedConversationRead() {
+    const contact = currentContact();
+    if (contact) sendRealtimePayload({ type: "read", with: contact.id });
+  }
+
+  async function connectRealtime() {
+    if (!ready || !state.id || !state.token || document.hidden) return;
+    if (realtimeConnectInFlight) return;
+    const current = realtimeSocket;
+    if (current && (current.readyState === WebSocket.OPEN || current.readyState === WebSocket.CONNECTING)) return;
+    realtimeConnectInFlight = true;
+    try {
+      const issued = await api("/realtime-ticket", { method: "POST", body: "{}", timeoutMs: 8000 });
+      if (!ready || document.hidden) return;
+      const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const socket = new WebSocket(
+        scheme + "//" + window.location.host + "/ws?ticket=" + encodeURIComponent(issued.ticket)
+      );
+      realtimeSocket = socket;
+      socket.addEventListener("message", (event) => {
+        if (realtimeSocket !== socket) return;
+        handleRealtimeEvent(event.data);
+      });
+      socket.addEventListener("close", (event) => handleRealtimeClose(socket, event));
+      socket.addEventListener("error", () => {
+        // La fermeture qui suit déclenche la reconnexion.
+      });
+    } catch (error) {
+      if (error.status === 401) {
+        handleExpiredSession("Votre session a expiré ou a été déconnectée. Reconnectez-vous.");
+        return;
+      }
+      console.warn("Connexion temps réel indisponible.", error);
+      scheduleRealtimeReconnect();
+    } finally {
+      realtimeConnectInFlight = false;
+    }
+  }
+
+  function scheduleRealtimeReconnect() {
+    if (!ready || document.hidden || reconnectTimer) return;
+    const exponent = Math.min(realtimeAttempts, 5);
+    const base = Math.min(REALTIME_RECONNECT_MAX_MS, 1000 * Math.pow(2, exponent));
+    const delay = Math.round(base / 2 + Math.random() * (base / 2));
+    realtimeAttempts += 1;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connectRealtime();
+    }, delay);
+  }
+
+  function disconnectRealtime() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    const socket = realtimeSocket;
+    realtimeSocket = null;
+    realtimeReady = false;
+    realtimeAttempts = 0;
+    if (socket) {
+      try {
+        socket.close(1000, "client");
+      } catch (error) {
+        // Déjà fermée.
+      }
+    }
+  }
+
+  function handleRealtimeClose(socket, event) {
+    if (realtimeSocket !== socket) return;
+    realtimeSocket = null;
+    const wasReady = realtimeReady;
+    realtimeReady = false;
+    if (event && event.code === 4001) {
+      handleExpiredSession("Votre session a été révoquée. Reconnectez-vous.");
+      return;
+    }
+    if (!ready || document.hidden) return;
+    backgroundSyncDelay = BACKGROUND_SYNC_INTERVAL_MS;
+    if (wasReady) setConnection("online", "Connecté au serveur");
+    scheduleTypingStatusPoll(0);
+    scheduleBackgroundSync(0);
+    scheduleRealtimeReconnect();
+  }
+
+  function handleRealtimeEvent(raw) {
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch (error) {
+      return;
+    }
+    if (!data || typeof data !== "object") return;
+
+    if (data.type === "hello") {
+      if (!ready || !state.id) return;
+      realtimeReady = true;
+      realtimeAttempts = 0;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      backgroundSyncDelay = REALTIME_SYNC_INTERVAL_MS;
+      clearTimeout(typingStatusTimer);
+      typingStatusTimer = null;
+      setConnection("online", "Temps réel");
+      scheduleBackgroundSync(0);
+      if (state.selectedId) {
+        markSelectedConversationRead();
+        refreshTypingStatus().catch(() => {});
+      }
+      return;
+    }
+
+    if (!ready) return;
+
+    if (data.type === "message:new") {
+      applyRealtimeMessage(data.message);
+    } else if (data.type === "message:updated") {
+      applyRealtimeMessageUpdate(data.message);
+    } else if (data.type === "message:deleted") {
+      applyRealtimeMessageDeletion(data.id);
+    } else if (data.type === "messages:read") {
+      applyRealtimeReadReceipt(data);
+    } else if (data.type === "typing") {
+      applyRealtimeTyping(data);
+    } else if (data.type === "presence") {
+      applyRealtimePresence(data.userId, data.online === true);
+    } else if (data.type === "friends:changed") {
+      scheduleFriendsRefresh();
+    } else if (data.type === "session:revoked") {
+      handleExpiredSession("Votre session a été révoquée. Reconnectez-vous.");
+    }
+  }
+
+  function realtimeContactForMessage(message) {
+    if (!message || typeof message.id !== "string") return null;
+    const peerId = message.from === state.id ? message.to : message.from;
+    return state.contacts.find((contact) => contact.id === peerId) || null;
+  }
+
+  function applyRealtimeMessage(message) {
+    const contact = realtimeContactForMessage(message);
+    if (!contact) return;
+    const index = contact.messages.findIndex((known) => known.id === message.id);
+    const isNew = index === -1;
+    if (isNew) {
+      contact.messages.push(message);
+      contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+    } else {
+      contact.messages[index] = message;
+    }
+
+    if (isNew && message.from !== state.id) {
+      if (contact.id === state.selectedId && !document.hidden) {
+        contact.unreadCount = 0;
+        markSelectedConversationRead();
+      } else {
+        contact.unreadCount = (contact.unreadCount || 0) + 1;
+      }
+      playMessageSound();
+      maybeNotifyIncomingMessage(contact, message);
+    }
+
+    persist();
+    renderContacts();
+    renderHome();
+    if (state.selectedId === contact.id) renderMessages(contact);
+  }
+
+  function applyRealtimeMessageUpdate(message) {
+    const contact = realtimeContactForMessage(message);
+    if (!contact) return;
+    const index = contact.messages.findIndex((known) => known.id === message.id);
+    if (index === -1) {
+      contact.messages.push(message);
+      contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+    } else {
+      contact.messages[index] = message;
+    }
+    persist();
+    renderContacts();
+    renderHome();
+    if (state.selectedId === contact.id) renderMessages(contact);
+  }
+
+  function applyRealtimeMessageDeletion(messageId) {
+    for (const contact of state.contacts) {
+      const index = contact.messages.findIndex((known) => known.id === messageId);
+      if (index === -1) continue;
+      contact.messages.splice(index, 1);
+      if (editingMessageId === messageId) editingMessageId = null;
+      persist();
+      renderContacts();
+      renderHome();
+      if (state.selectedId === contact.id) renderMessages(contact);
+      return;
+    }
+  }
+
+  function applyRealtimeReadReceipt(data) {
+    if (!data || !Array.isArray(data.messageIds)) return;
+    const peerId = data.by === state.id ? data.with : data.by;
+    const contact = state.contacts.find((entry) => entry.id === peerId);
+    if (!contact) return;
+    const ids = new Set(data.messageIds);
+    let changed = false;
+    for (const message of contact.messages) {
+      if (ids.has(message.id) && data.readAt && message.readAt !== data.readAt) {
+        message.readAt = data.readAt;
+        changed = true;
+      }
+    }
+    if (data.by === state.id && contact.unreadCount) {
+      contact.unreadCount = 0;
+      changed = true;
+    }
+    if (!changed) return;
+    persist();
+    renderContacts();
+    if (state.selectedId === contact.id) renderMessages(contact);
+  }
+
+  function refreshChatPresence() {
+    const contact = currentContact();
+    if (!contact) return;
+    chatPresence.textContent = contact.isTyping
+      ? "En train d'écrire..."
+      : contact.isOnline ? "En ligne" : "Hors ligne";
+    chatPresence.classList.toggle("online", contact.isOnline || Boolean(contact.isTyping));
+    chatPresence.classList.toggle("typing", Boolean(contact.isTyping));
+  }
+
+  function applyRealtimeTyping(data) {
+    if (!data || data.to !== state.id || data.from === state.id) return;
+    const contact = state.contacts.find((entry) => entry.id === data.from);
+    if (!contact) return;
+    contact.isTyping = data.typing === true;
+    const existing = typingExpiryTimers.get(contact.id);
+    if (existing) {
+      clearTimeout(existing);
+      typingExpiryTimers.delete(contact.id);
+    }
+    if (contact.isTyping) {
+      typingExpiryTimers.set(contact.id, setTimeout(() => {
+        typingExpiryTimers.delete(contact.id);
+        const current = state.contacts.find((entry) => entry.id === contact.id);
+        if (current) current.isTyping = false;
+        refreshChatPresence();
+      }, TYPING_EXPIRY_MS));
+    }
+    refreshChatPresence();
+  }
+
+  function applyRealtimePresence(userId, online) {
+    const contact = state.contacts.find((entry) => entry.id === userId);
+    if (!contact) return;
+    contact.isOnline = online;
+    renderContacts();
+    renderHome();
+    if (state.selectedId === contact.id) refreshChatPresence();
+  }
+
+  function scheduleFriendsRefresh() {
+    if (!ready || friendsRefreshTimer) return;
+    friendsRefreshTimer = setTimeout(() => {
+      friendsRefreshTimer = null;
+      if (!ready || document.hidden) return;
+      syncFriendRequests(true).catch((error) => {
+        console.warn("Actualisation des amis impossible.", error);
+        if (error.status === 401) handleServerFailure(error, "Impossible d'actualiser vos amis.");
+      });
+    }, 250);
+  }
+
   function setConnection(status, message) {
     connectionAvailable = status === "online";
     connectionStatus.textContent = message;
@@ -592,6 +898,9 @@
   function sendTypingState(isTyping) {
     const contact = currentContact();
     if (!contact || !ready) return Promise.resolve();
+    if (sendRealtimePayload({ type: "typing", to: contact.id, typing: Boolean(isTyping) })) {
+      return Promise.resolve();
+    }
     return api("/typing", {
       method: "POST",
       body: JSON.stringify({ to: contact.id, typing: Boolean(isTyping) })
@@ -640,7 +949,7 @@
   function scheduleTypingStatusPoll(delay = TYPING_POLL_INTERVAL_MS) {
     clearTimeout(typingStatusTimer);
     typingStatusTimer = null;
-    if (!ready || document.hidden || !state.selectedId) return;
+    if (!ready || document.hidden || !state.selectedId || realtimeReady) return;
     typingStatusTimer = setTimeout(pollTypingStatus, delay);
   }
 
@@ -1512,6 +1821,7 @@
     } else {
       messageArea.scrollTop = messageArea.scrollHeight;
     }
+    markSelectedConversationRead();
     await syncConversation(id);
   }
 
@@ -1564,7 +1874,7 @@
       const latestIncoming = [...contact.messages].reverse().find((m) => m.from !== state.id);
       if (latestIncoming) maybeNotifyIncomingMessage(contact, latestIncoming);
     }
-    setConnection("online", "Connecté au serveur");
+    setConnection("online", connectionLabel());
   }
 
   async function addMessage(type, content, extra) {
@@ -1575,7 +1885,10 @@
       method: "POST",
       body: JSON.stringify(payload)
     });
-    contact.messages.push(result.message);
+    if (!contact.messages.some((message) => message.id === result.message.id)) {
+      contact.messages.push(result.message);
+      contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+    }
     stopTypingPing();
     persist();
     render();
@@ -1758,7 +2071,7 @@
         showToast(newlyRejected[0].name + " a refusé votre demande d’amitié.");
       }
     }
-    setConnection("online", "Connecté au serveur");
+    setConnection("online", connectionLabel());
   }
 
   async function syncContactAvatar(contact) {
@@ -1819,6 +2132,7 @@
     handlingSessionExpiration = true;
     try {
       ready = false;
+      disconnectRealtime();
       editingMessageId = null;
       discardVoiceRecording();
       if (accountDialog.open) accountDialog.close();
@@ -2462,6 +2776,7 @@
     discardVoiceRecording();
 
     ready = false;
+    disconnectRealtime();
     editingMessageId = null;
     if (accountDialog.open) accountDialog.close();
     try {
@@ -2657,7 +2972,7 @@
           }
         }
       } else {
-        backgroundSyncDelay = BACKGROUND_SYNC_INTERVAL_MS;
+        backgroundSyncDelay = syncIntervalMs();
         backgroundSyncFailureNotified = false;
       }
     } finally {
@@ -2672,6 +2987,7 @@
     clearTimeout(typingStatusTimer);
     typingStatusTimer = null;
     if (typingTimer) stopTypingPing();
+    disconnectRealtime();
   }
 
   function resumeForegroundWork() {
@@ -2680,10 +2996,11 @@
     if (now - lastForegroundResumeAt < 800) return;
     lastForegroundResumeAt = now;
     renewPresence();
-    backgroundSyncDelay = BACKGROUND_SYNC_INTERVAL_MS;
+    backgroundSyncDelay = syncIntervalMs();
     backgroundSyncFailureNotified = false;
     scheduleBackgroundSync(0);
     scheduleTypingStatusPoll(0);
+    connectRealtime();
   }
 
   function startBackgroundSync() {
@@ -2693,9 +3010,9 @@
         if (!document.hidden) renewPresence();
       }, PRESENCE_HEARTBEAT_MS);
     }
-    backgroundSyncDelay = BACKGROUND_SYNC_INTERVAL_MS;
+    backgroundSyncDelay = syncIntervalMs();
     backgroundSyncFailureNotified = false;
-    scheduleBackgroundSync(BACKGROUND_SYNC_INTERVAL_MS);
+    scheduleBackgroundSync(backgroundSyncDelay);
     scheduleTypingStatusPoll(0);
   }
 
@@ -2703,7 +3020,7 @@
     await syncFriendRequests(false);
     ready = true;
     persist();
-    setConnection("online", "Connecté au serveur");
+    setConnection("online", connectionLabel());
     render();
     renewPresence();
     if (currentContact()) {
@@ -2712,6 +3029,7 @@
       });
     }
     startBackgroundSync();
+    connectRealtime();
   }
 
   async function initialize() {

@@ -2,12 +2,26 @@
   "name": "chathouz",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Messagerie web avec identifiants uniques",
   "scripts": {
-    "start": "node server.js",
-    "test": "node --test"
+    "dev": "wrangler dev",
+    "start": "wrangler dev",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "smoke": "node scripts/realtime-smoke.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply chathouz --local",
+    "db:migrate:remote": "wrangler d1 migrations apply chathouz --remote",
+    "import:legacy": "node scripts/import-legacy.mjs",
+    "deploy": "wrangler deploy"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.1",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.172.1",
+    "ws": "^8.23.1"
   }
 }

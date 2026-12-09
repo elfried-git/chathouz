@@ -1,0 +1,2 @@
+REALTIME_TICKET_SECRET=replace-with-a-long-random-value
+MEDIA_SIGNING_SECRET=replace-with-another-long-random-value

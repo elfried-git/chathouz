@@ -2,3 +2,6 @@ node_modules/
 data/
 .env
 .qoder/
+.wrangler/
+.dev.vars
+.import/

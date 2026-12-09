@@ -1,27 +1,156 @@
 # Chathouz
 
-Messagerie web avec identifiants uniques, prénom demandé à l’inscription, suggestions de membres et demandes d’amitié approuvées. Le prénom et l’identifiant apparaissent dans les suggestions de tous les membres ; celles-ci mettent en avant les amis en commun et s’actualisent toutes les 2,5 secondes. La photo de profil reste visible uniquement par les amis acceptés ; cliquez sur votre avatar pour en choisir une. Les statuts « En ligne » et « Hors ligne » sont différenciés en vert et en rouge, et ne sont visibles que par les amis acceptés. Le statut en ligne est envoyé à l’arrivée dans l’application, renouvelé au retour sur l’onglet puis toutes les 10 secondes, et expire après 30 secondes sans renouvellement. L’application prend en charge les messages texte, emojis, photos et notes vocales, enregistrées en WAV PCM pour améliorer la compatibilité des lecteurs. Un bip signale les nouveaux messages reçus ; le navigateur doit autoriser le son après une première interaction. La liste d’amis affiche un aperçu générique et un compteur de messages non lus, effacé à l’ouverture de la conversation. La conversation sépare les messages par date. L’expéditeur peut modifier ou supprimer ses messages pour tout le monde pendant les 20 minutes suivant l’envoi ; les changements se synchronisent lorsque l’application vérifie la conversation (toutes les 2,5 secondes).
+Messagerie web en temps réel : comptes identifiés par un code `CH-XXXXXX`, amis approuvés, messages texte, photos, notes vocales, réactions, accusés de lecture, indicateur de saisie et présence.
+
+L'application est servie par un Worker Cloudflare unique :
+
+- interface statique dans `public/` (Cloudflare Assets) ;
+- API REST dans `src/routes/` ;
+- temps réel WebSocket via le Durable Object `RealtimeHub` ;
+- données dans D1 ;
+- médias privés dans R2, servis par URL signée.
+
+Les messages restent accessibles par REST : le WebSocket n'est qu'une accélération. Si la connexion temps réel tombe, l'interface repasse automatiquement au polling et retente la connexion avec un backoff.
+
+## Prérequis
+
+- Node.js 20 ou plus récent ;
+- un compte Cloudflare avec le plan **Workers Paid** (Durable Objects et CPU nécessaire à scrypt) ;
+- Wrangler authentifié pour le déploiement : `npx wrangler login`.
 
 ## Lancer en local
 
-Node.js 20 ou plus récent est nécessaire. Dans le dossier du projet :
-
-```powershell
-npm start
+```bash
+npm install
+cp .dev.vars.example .dev.vars
+npm run db:migrate:local
+npm run dev
 ```
 
-Ouvrez ensuite [http://127.0.0.1:3001](http://127.0.0.1:3001). À l’inscription, vous choisissez votre prénom et un mot de passe, et le serveur attribue un identifiant unique (`CH-XXXXXX`) ainsi qu’une clé de secours. Grâce à votre identifiant unique et votre mot de passe (ou votre clé de secours en cas d’oubli), vous conservez votre compte, vos amis et vos conversations pour toujours, même en changeant de navigateur ou de téléphone. Par sécurité, un compte n’autorise qu’une seule session active à la fois : tant qu’il est connecté sur un appareil ou un navigateur, toute tentative de connexion ailleurs est bloquée (`409`) et l’appareil connecté reçoit une alerte. Après déconnexion explicite (ou 45 secondes d’inactivité si l’onglet a été fermé sans déconnexion), la connexion depuis un autre appareil devient possible et révoque automatiquement l’ancien jeton. Les comptes existants créés sans mot de passe peuvent en définir un depuis le bouton « Protéger ce compte » dans le profil. Partagez uniquement votre identifiant public. Une invitation apparaît dans l’application du destinataire ; il faut l’approuver pour devenir amis et pouvoir discuter. Après un refus, le destinataire peut encore approuver la même demande plus tard. Les invitations sont signalées dans l’application tant qu’elle est ouverte ; les notifications push quand elle est fermée ne sont pas incluses.
+Ouvrir <http://127.0.0.1:8787>. Le Worker local utilise D1 et R2 émulés dans `.wrangler/`. `.dev.vars`, `.wrangler/`, `.import/` et `data/` ne sont jamais versionnés.
 
-## Hébergement
+Générer des secrets locaux solides :
 
-Hébergez l'application comme un service Node.js avec `npm start`, et configurez la plateforme pour fournir son port via `PORT`. Le serveur sert à la fois l'interface et l'API : les deux doivent rester sur le même domaine. Pour conserver les comptes et les messages après un redémarrage ou un redéploiement, montez un disque persistant et définissez `CHATHOUZ_DATA_FILE` vers un fichier situé sur ce disque. Utilisez HTTPS via la plateforme ou un proxy TLS.
+```bash
+openssl rand -base64 48
+```
 
-Les messages et pièces jointes sont stockés sur le serveur dans un fichier JSON. Cette implémentation est un MVP pour un faible volume, pas une solution de stockage évolutive ou chiffrée de bout en bout. Notez votre identifiant unique et votre mot de passe (ou votre clé de secours) pour pouvoir vous reconnecter après avoir vidé les données du navigateur ou changé d’appareil.
+Renseigner deux valeurs différentes dans `.dev.vars` :
 
-Le menu contextuel du clic droit est désactivé dans l’interface, mais cela ne protège pas le code contre l’inspection dans le navigateur. Les protections réelles reposent sur les contrôles d’accès de l’API, la validation des données, les en-têtes de sécurité et l’utilisation de HTTPS en production. Ne placez jamais de secrets dans le code servi au navigateur.
+```dotenv
+REALTIME_TICKET_SECRET=...
+MEDIA_SIGNING_SECRET=...
+```
+
+## Importer les données existantes
+
+Le fichier `data/store.json` reste la source d'origine et n'est pas modifié. L'import extrait les comptes, sessions, amitiés, messages, blocages, signalements, avatars et médias.
+
+Préparer et inspecter l'import sans rien appliquer :
+
+```bash
+npm run import:legacy
+cat .import/report.json
+```
+
+Appliquer en local après les migrations :
+
+```bash
+npm run db:migrate:local
+npm run import:legacy -- --apply --local
+```
+
+Appliquer sur Cloudflare (après création de D1/R2 et configuration des secrets) :
+
+```bash
+npm run import:legacy -- --apply --remote
+```
+
+L'import est idempotent (`INSERT OR REPLACE`) et conserve les hashes de mots de passe, les clés de secours et les sessions actives. Les révisions de messages manquantes sont attribuées dans l'ordre chronologique.
 
 ## Tests
 
-```powershell
-npm test
+```bash
+npm test          # tests Workers/D1/R2/WebSocket sous Miniflare
+npm run smoke     # deux vrais clients WebSocket contre un Worker local
 ```
+
+Le smoke test suppose `npm run dev` déjà lancé sur `http://127.0.0.1:8787`. On peut cibler une autre URL :
+
+```bash
+npm run smoke -- https://chathouz.example.com
+```
+
+## Déploiement Cloudflare
+
+### 1. Créer D1, R2 et les secrets
+
+```bash
+npx wrangler d1 create chathouz
+npx wrangler r2 bucket create chathouz-media
+npx wrangler secret put REALTIME_TICKET_SECRET
+npx wrangler secret put MEDIA_SIGNING_SECRET
+```
+
+La base D1 `chathouz` est déjà configurée dans `wrangler.jsonc`. Pour recréer un environnement, reporter l’identifiant D1 renvoyé par la première commande dans `database_id` :
+
+```jsonc
+"database_id": "<identifiant D1>"
+```
+
+R2 doit être activé une première fois depuis le tableau de bord Cloudflare avant de créer le bucket. Le Durable Object est créé automatiquement par la migration `v1` de `wrangler.jsonc`.
+
+### 2. Appliquer le schéma et importer
+
+```bash
+npm run db:migrate:remote
+npm run import:legacy -- --apply --remote   # uniquement pour reprendre l'ancien stockage
+```
+
+### 3. Déployer
+
+```bash
+npm run deploy
+```
+
+Le Worker est ensuite disponible sur `https://chathouz.<sous-domaine>.workers.dev`. Pour un domaine personnalisé, l'ajouter dans le tableau de bord Cloudflare (Workers & Pages → chathouz → Settings → Domains & Routes).
+
+### Déploiement automatique
+
+`.github/workflows/deploy.yml` teste puis déploie chaque push sur `main` :
+
+1. `npm ci` et `npm test` ;
+2. `wrangler d1 migrations apply chathouz --remote` ;
+3. `wrangler deploy`.
+
+Configurer dans le dépôt GitHub :
+
+- secret `CLOUDFLARE_API_TOKEN` : jeton avec les droits *Workers Scripts: Edit*, *D1: Edit*, *R2: Edit* et *Account Settings: Read* ;
+- secret `CLOUDFLARE_ACCOUNT_ID` : identifiant du compte Cloudflare.
+
+Les secrets runtime (`REALTIME_TICKET_SECRET`, `MEDIA_SIGNING_SECRET`) se configurent une fois avec `wrangler secret put`, pas dans GitHub Actions.
+
+## Variables et secrets
+
+| Nom | Emplacement | Rôle |
+| --- | --- | --- |
+| `DB` | `wrangler.jsonc` | binding D1 |
+| `MEDIA` | `wrangler.jsonc` | binding R2 |
+| `ASSETS` | `wrangler.jsonc` | fichiers de `public/` |
+| `REALTIME` | `wrangler.jsonc` | Durable Object de diffusion |
+| `REALTIME_TICKET_SECRET` | secret | signature HMAC des tickets WebSocket |
+| `MEDIA_SIGNING_SECRET` | secret | signature HMAC des URLs R2 |
+
+## Sécurité et limites connues
+
+- Un seul appareil connecté par compte ; une nouvelle connexion révoque l'ancienne session et ferme son WebSocket.
+- Les tickets WebSocket sont courts, signés, à usage unique et liés à l'empreinte de session ; l'origine doit correspondre au domaine servi.
+- R2 reste privé : seules les URLs signées (7 jours) donnent accès aux médias.
+- L'interface plafonne les messages texte à 2 000 caractères ; les photos sont compressées côté navigateur.
+- Les messages peuvent être modifiés ou supprimés pendant 20 minutes.
+- Ce projet n'est pas chiffré de bout en bout : les données sont lisibles par l'opérateur Cloudflare et dans D1/R2.
+
+## Branches
+
+- `test` : implémentation et tests locaux ;
+- `main` : branche de production, déployée automatiquement par GitHub Actions.

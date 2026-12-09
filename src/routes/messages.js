@@ -1,0 +1,293 @@
+import { randomUUID } from "node:crypto";
+import { authenticate } from "../auth.js";
+import {
+  getCursor,
+  isBlockedEitherWay,
+  isFriend,
+  normalizeReactions,
+  nowIso,
+  publicMessage
+} from "../db.js";
+import { HttpError, json, readJson } from "../http.js";
+import { deleteMedia, putMedia } from "../media.js";
+import { markConversationRead, readEvent } from "../message-service.js";
+import { publishEvent } from "../realtime.js";
+import { USER_ID_PATTERN, normalizeWaveform, validateMessage, validateReactionEmoji } from "../validation.js";
+
+const MESSAGE_ACTION_WINDOW_MS = 20 * 60 * 1000;
+
+function assertMessageActionAllowed(message, now = Date.now()) {
+  const createdAt = Date.parse(message.created_at);
+  if (!Number.isFinite(createdAt) || createdAt > now || now - createdAt > MESSAGE_ACTION_WINDOW_MS) {
+    throw new HttpError(409, "Le délai de 20 minutes pour modifier ou supprimer ce message est dépassé.");
+  }
+}
+
+function parseReactions(value) {
+  if (!value) return {};
+  try {
+    return normalizeReactions(JSON.parse(value)) || {};
+  } catch {
+    return {};
+  }
+}
+
+async function findMessage(env, id) {
+  return env.DB.prepare("SELECT * FROM messages WHERE id = ?").bind(id).first();
+}
+
+async function insertMessage(env, row) {
+  await env.DB.batch([
+    env.DB.prepare("UPDATE meta SET value = value + 1 WHERE key = 'message_revision'"),
+    env.DB.prepare(
+      "INSERT INTO messages (id, from_user, to_user, type, content, media_key, duration_ms, waveform, reactions, created_at, updated_at, deleted_at, read_at, revision) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, (SELECT value FROM meta WHERE key = 'message_revision'))"
+    ).bind(
+      row.id,
+      row.from_user,
+      row.to_user,
+      row.type,
+      row.content,
+      row.media_key,
+      row.duration_ms,
+      row.waveform,
+      row.reactions,
+      row.created_at
+    )
+  ]);
+  return findMessage(env, row.id);
+}
+
+async function updateMessageWithRevision(env, id, expectedRevision, assignments, values) {
+  const result = await env.DB.batch([
+    env.DB.prepare("UPDATE meta SET value = value + 1 WHERE key = 'message_revision'"),
+    env.DB.prepare(
+      "UPDATE messages SET " + assignments + ", revision = (SELECT value FROM meta WHERE key = 'message_revision') " +
+      "WHERE id = ? AND revision = ?"
+    ).bind(...values, id, expectedRevision)
+  ]);
+  return Number(result[1].meta && result[1].meta.changes) > 0;
+}
+
+export async function handleMessagesRoute(request, env, ctx, url) {
+  if (request.method === "POST" && url.pathname === "/api/messages") {
+    const { userId: senderId } = await authenticate(request, env);
+    const body = await readJson(request);
+    if (typeof body.to !== "string" || !USER_ID_PATTERN.test(body.to)) {
+      throw new HttpError(404, "Le destinataire est introuvable.");
+    }
+    const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(body.to).first();
+    if (!target) throw new HttpError(404, "Le destinataire est introuvable.");
+    if (body.to === senderId) throw new HttpError(400, "Vous ne pouvez pas vous envoyer un message.");
+    if (await isBlockedEitherWay(env.DB, senderId, body.to)) {
+      throw new HttpError(403, "Vous ne pouvez pas communiquer avec cet utilisateur.");
+    }
+    if (!await isFriend(env.DB, senderId, body.to)) {
+      throw new HttpError(403, "La demande d'amitié doit être acceptée avant de communiquer.");
+    }
+
+    const media = validateMessage(body.type, body.content);
+    const id = randomUUID();
+    let mediaKey = null;
+    if (media.kind !== "text") {
+      mediaKey = "messages/" + id + "." + media.extension;
+      await putMedia(env, mediaKey, media.buffer, media.contentType);
+    }
+
+    const row = {
+      id,
+      from_user: senderId,
+      to_user: body.to,
+      type: body.type,
+      content: media.kind === "text" ? body.content : "",
+      media_key: mediaKey,
+      duration_ms: null,
+      waveform: null,
+      reactions: null,
+      created_at: nowIso()
+    };
+    if (body.type === "audio") {
+      const durationMs = Number(body.durationMs);
+      if (Number.isFinite(durationMs) && durationMs > 0) {
+        row.duration_ms = Math.min(120000, Math.round(durationMs));
+      }
+      const waveform = normalizeWaveform(body.waveform);
+      if (waveform) row.waveform = JSON.stringify(waveform);
+    }
+
+    let stored;
+    try {
+      stored = await insertMessage(env, row);
+    } catch (error) {
+      if (mediaKey) await deleteMedia(env, mediaKey);
+      throw error;
+    }
+    const message = publicMessage(env, stored);
+    publishEvent(env, ctx, [senderId, body.to], {
+      type: "message:new",
+      message,
+      revision: Number(stored.revision)
+    });
+    return json({ message }, 201);
+  }
+
+  const messageMatch = /^\/api\/messages\/([0-9a-f-]{36})$/.exec(url.pathname);
+  if (messageMatch && (request.method === "PATCH" || request.method === "DELETE")) {
+    const { userId } = await authenticate(request, env);
+    let message = await findMessage(env, messageMatch[1]);
+    if (!message || message.from_user !== userId || message.deleted_at) {
+      throw new HttpError(404, "Ce message est introuvable.");
+    }
+    if (!await isFriend(env.DB, message.from_user, message.to_user)) {
+      throw new HttpError(403, "Vous devez être amis pour modifier cette conversation.");
+    }
+    assertMessageActionAllowed(message);
+
+    if (request.method === "PATCH") {
+      const body = await readJson(request);
+      if (Object.keys(body).length !== 1 || typeof body.content !== "string") {
+        throw new HttpError(400, "Indiquez le nouveau texte du message.");
+      }
+      if (message.type !== "text") throw new HttpError(400, "Seuls les messages texte peuvent être modifiés.");
+      validateMessage("text", body.content);
+      const updatedAt = nowIso();
+      let updated = false;
+      for (let attempt = 0; attempt < 3 && !updated; attempt += 1) {
+        updated = await updateMessageWithRevision(
+          env,
+          message.id,
+          Number(message.revision),
+          "content = ?, updated_at = ?",
+          [body.content, updatedAt]
+        );
+        if (!updated) message = await findMessage(env, message.id);
+      }
+      if (!updated) throw new HttpError(409, "Le message a changé entre-temps. Réessayez.");
+      message = await findMessage(env, message.id);
+      const result = publicMessage(env, message);
+      publishEvent(env, ctx, [message.from_user, message.to_user], {
+        type: "message:updated",
+        message: result,
+        revision: Number(message.revision)
+      });
+      return json({ message: result });
+    }
+
+    const updatedAt = nowIso();
+    let updated = false;
+    for (let attempt = 0; attempt < 3 && !updated; attempt += 1) {
+      updated = await updateMessageWithRevision(
+        env,
+        message.id,
+        Number(message.revision),
+        "type = 'deleted', content = '', media_key = NULL, deleted_at = ?, updated_at = ?",
+        [updatedAt, updatedAt]
+      );
+      if (!updated) message = await findMessage(env, message.id);
+    }
+    if (!updated) throw new HttpError(409, "Le message a changé entre-temps. Réessayez.");
+    if (message.media_key) ctx.waitUntil(deleteMedia(env, message.media_key));
+    const fresh = await findMessage(env, message.id);
+    publishEvent(env, ctx, [message.from_user, message.to_user], {
+      type: "message:deleted",
+      id: message.id,
+      revision: Number(fresh.revision)
+    });
+    return json({ id: message.id, deleted: true });
+  }
+
+  const reactionMatch = /^\/api\/messages\/([0-9a-f-]{36})\/reactions$/.exec(url.pathname);
+  if (request.method === "POST" && reactionMatch) {
+    const { userId } = await authenticate(request, env);
+    const body = await readJson(request);
+    let message = await findMessage(env, reactionMatch[1]);
+    if (!message || message.deleted_at) throw new HttpError(404, "Ce message est introuvable.");
+    if (message.from_user !== userId && message.to_user !== userId) {
+      throw new HttpError(404, "Ce message est introuvable.");
+    }
+    if (!await isFriend(env.DB, message.from_user, message.to_user)) {
+      throw new HttpError(403, "Vous devez être amis pour cette conversation.");
+    }
+    const emoji = validateReactionEmoji(body.emoji);
+    if (!emoji) throw new HttpError(400, "Emoji invalide.");
+
+    let updated = false;
+    for (let attempt = 0; attempt < 3 && !updated; attempt += 1) {
+      const reactions = parseReactions(message.reactions);
+      const users = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
+      const index = users.indexOf(userId);
+      if (index >= 0) users.splice(index, 1);
+      else users.push(userId);
+      if (users.length) reactions[emoji] = users;
+      else delete reactions[emoji];
+      const serialized = Object.keys(reactions).length ? JSON.stringify(reactions) : null;
+      updated = await updateMessageWithRevision(
+        env,
+        message.id,
+        Number(message.revision),
+        "reactions = ?",
+        [serialized]
+      );
+      if (!updated) message = await findMessage(env, message.id);
+    }
+    if (!updated) throw new HttpError(409, "Le message a changé entre-temps. Réessayez.");
+    message = await findMessage(env, message.id);
+    const result = publicMessage(env, message);
+    publishEvent(env, ctx, [message.from_user, message.to_user], {
+      type: "message:updated",
+      message: result,
+      revision: Number(message.revision)
+    });
+    return json({ message: result });
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/messages") {
+    const { userId } = await authenticate(request, env);
+    const contactId = url.searchParams.get("with");
+    if (!contactId) throw new HttpError(404, "Le contact est introuvable.");
+    const contact = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(contactId).first();
+    if (!contact) throw new HttpError(404, "Le contact est introuvable.");
+    if (!await isFriend(env.DB, userId, contactId)) {
+      throw new HttpError(403, "Vous devez être amis pour consulter cette conversation.");
+    }
+
+    const afterRevisionParameter = url.searchParams.get("afterRevision");
+    let afterRevision = null;
+    if (afterRevisionParameter !== null) {
+      if (!/^\d+$/.test(afterRevisionParameter) || !Number.isSafeInteger(Number(afterRevisionParameter))) {
+        throw new HttpError(400, "Curseur de synchronisation invalide.");
+      }
+      afterRevision = Number(afterRevisionParameter);
+    }
+    const after = url.searchParams.get("after");
+    let afterTime = null;
+    if (afterRevision === null && after !== null) {
+      afterTime = Date.parse(after);
+      if (!Number.isFinite(afterTime)) throw new HttpError(400, "Date de synchronisation invalide.");
+    }
+
+    const read = await markConversationRead(env, userId, contactId);
+    if (read) publishEvent(env, ctx, [userId, contactId], readEvent(contactId, userId, read));
+
+    let query;
+    let bindings;
+    if (afterRevision !== null) {
+      query = "SELECT * FROM messages WHERE ((from_user = ? AND to_user = ?) OR (from_user = ? AND to_user = ?)) AND revision > ? ORDER BY created_at ASC";
+      bindings = [userId, contactId, contactId, userId, afterRevision];
+    } else if (afterTime !== null) {
+      query = "SELECT * FROM messages WHERE ((from_user = ? AND to_user = ?) OR (from_user = ? AND to_user = ?)) AND COALESCE(updated_at, created_at) >= ? ORDER BY created_at ASC";
+      bindings = [userId, contactId, contactId, userId, new Date(afterTime).toISOString()];
+    } else {
+      query = "SELECT * FROM messages WHERE ((from_user = ? AND to_user = ?) OR (from_user = ? AND to_user = ?)) AND deleted_at IS NULL ORDER BY created_at ASC";
+      bindings = [userId, contactId, contactId, userId];
+    }
+    const { results } = await env.DB.prepare(query).bind(...bindings).all();
+    const messages = (results || []).map((row) =>
+      row.deleted_at ? { id: row.id, deleted: true } : publicMessage(env, row)
+    );
+    const cursor = await getCursor(env.DB);
+    return json({ messages, cursor });
+  }
+
+  return null;
+}
