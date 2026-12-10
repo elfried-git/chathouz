@@ -2501,6 +2501,19 @@ svg {
   animation: record-pulse 1.3s infinite;
 }
 
+.tool-button.preparing {
+  color: var(--signal);
+  background: var(--signal-dim);
+  animation: record-pulse 1.6s infinite;
+}
+
+.tool-button.sending {
+  color: var(--muted);
+  background: var(--surface-2);
+  cursor: progress;
+  opacity: .7;
+}
+
 @keyframes record-pulse {
   50% {
     box-shadow: 0 0 0 5px #a9444f22;
@@ -2588,6 +2601,11 @@ svg {
   border-radius: 50%;
   box-shadow: 0 0 0 4px #e06f7820;
   animation: record-pulse 1s infinite;
+}
+
+.recording-status.is-busy .recording-dot {
+  opacity: .55;
+  animation: none;
 }
 
 .recording-label {
@@ -3227,6 +3245,162 @@ svg {
 
 .account-danger-button:hover {
   background: #6e242b24;
+}
+
+.privacy-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.privacy-option-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.privacy-option-copy strong {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.privacy-option-copy span {
+  max-width: 38ch;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.privacy-switch {
+  position: relative;
+  display: inline-flex;
+  width: 46px;
+  height: 26px;
+  flex: 0 0 auto;
+}
+
+.privacy-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.privacy-switch-track {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  pointer-events: none;
+  transition: background var(--t) var(--ease), border-color var(--t) var(--ease);
+}
+
+.privacy-switch-track::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  content: "";
+  background: var(--muted);
+  border-radius: 50%;
+  transition: background var(--t) var(--ease), transform var(--t) var(--ease);
+}
+
+.privacy-switch input:checked + .privacy-switch-track {
+  background: var(--signal);
+  border-color: var(--signal);
+}
+
+.privacy-switch input:checked + .privacy-switch-track::after {
+  background: var(--signal-ink);
+  transform: translateX(20px);
+}
+
+.privacy-switch input:focus-visible + .privacy-switch-track {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.privacy-shield {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--bg);
+  border: 0;
+}
+
+.privacy-shield::backdrop {
+  background: var(--bg);
+}
+
+.privacy-shield-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 32px;
+  text-align: center;
+  background:
+    radial-gradient(620px 420px at 50% 38%, #c9f26c0a, transparent 66%),
+    radial-gradient(520px 380px at 72% 68%, #7de3ca08, transparent 60%),
+    var(--bg);
+}
+
+.privacy-shield-inner img {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 22px;
+  opacity: .9;
+}
+
+.privacy-shield-badge {
+  color: var(--signal);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .18em;
+}
+
+.privacy-shield-inner h2 {
+  margin: 10px 0 8px;
+  font-family: var(--font-display);
+  font-size: clamp(32px, 5vw, 48px);
+  font-weight: 400;
+}
+
+.privacy-shield-inner p {
+  max-width: 36ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+html.privacy-active .app-shell {
+  filter: blur(18px);
+}
+
+@media print {
+  body.privacy-protection {
+    display: none !important;
+  }
+}
 }
 
 .account-footer-actions {
@@ -4285,6 +4459,14 @@ svg {
 
   .account-status-banner {
     font-size: 12px;
+  }
+
+  .privacy-option-copy strong {
+    font-size: 15px;
+  }
+
+  .privacy-option-copy span {
+    font-size: 12.5px;
   }
 
   .account-device-value {

@@ -13,7 +13,7 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
-    <link rel="stylesheet" href="styles.css?v=20261210-pwa4">
+    <link rel="stylesheet" href="styles.css?v=20261210-pwa5">
   </head>
   <body>
     <div class="app-splash" id="appSplash" aria-busy="true">
@@ -221,7 +221,7 @@
           </form>
           <div class="recording-status" id="recordingStatus" hidden aria-live="polite">
             <span class="recording-dot" aria-hidden="true"></span>
-            <span class="recording-label">Enregistrement</span>
+            <span class="recording-label" id="recordingLabel">Enregistrement</span>
             <span class="recording-time" id="recordingTime">0:00 / 0:20</span>
             <div class="recording-meter" aria-hidden="true"><span class="recording-meter-fill" id="recordingMeterFill"></span></div>
           </div>
@@ -388,6 +388,21 @@
         </div>
 
         <div class="account-section-form">
+          <h3 class="account-section-title">Confidentialité</h3>
+          <label class="privacy-option" for="screenPrivacyToggle">
+            <span class="privacy-option-copy">
+              <strong>Protection de l’écran</strong>
+              <span>Masque vos conversations dans l’aperçu multitâche et bloque les captures lancées depuis Chathouz.</span>
+            </span>
+            <span class="privacy-switch">
+              <input id="screenPrivacyToggle" type="checkbox" role="switch" aria-describedby="screenPrivacyStatus">
+              <span class="privacy-switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
+          <p class="account-status-banner" id="screenPrivacyStatus">Désactivé · Activez la protection pour masquer l’application en arrière-plan.</p>
+        </div>
+
+        <div class="account-section-form">
           <h3 class="account-section-title">Utilisateurs bloqués</h3>
           <p class="account-status-banner" id="blockedUsersStatus">Aucun utilisateur bloqué.</p>
           <ul class="friend-request-list" id="blockedUsersList"></ul>
@@ -450,7 +465,16 @@
       </div>
     </dialog>
 
+    <dialog class="privacy-shield" id="privacyShield" aria-label="Contenu protégé">
+      <div class="privacy-shield-inner">
+        <img src="/logo.svg" alt="" width="64" height="64">
+        <span class="privacy-shield-badge">MODE PRIVÉ</span>
+        <h2>Contenu masqué</h2>
+        <p>Chathouz masque vos conversations dès que l’application n’est plus au premier plan.</p>
+      </div>
+    </dialog>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=20261210-pwa4"></script>
+    <script src="app.js?v=20261210-pwa5"></script>
   </body>
 </html>

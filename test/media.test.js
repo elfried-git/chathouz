@@ -33,6 +33,32 @@ describe("médias", () => {
     expect(tampered.status).toBe(403);
   });
 
+  it("accepte une note vocale compressée avec sa durée et sa forme d’onde", async () => {
+    const alice = await createAccount();
+    const bob = await createAccount();
+    await makeFriends(alice, bob);
+
+    const sent = await api("/api/messages", {
+      method: "POST",
+      user: alice,
+      body: {
+        to: bob.id,
+        type: "audio",
+        content: "data:audio/webm;codecs=opus;base64,GkXfow==",
+        durationMs: 1200,
+        waveform: [0.1, 0.8]
+      }
+    });
+    expect(sent.message.type).toBe("audio");
+    expect(sent.message.durationMs).toBe(1200);
+    expect(sent.message.waveform).toEqual([0.1, 0.8]);
+
+    const fetched = await SELF.fetch(ORIGIN + sent.message.content);
+    expect(fetched.status).toBe(200);
+    expect(fetched.headers.get("content-type")).toBe("audio/webm");
+    expect((await fetched.arrayBuffer()).byteLength).toBe(4);
+  });
+
   it("met à jour l'avatar et le réserve aux amis", async () => {
     const alice = await createAccount();
     const bob = await createAccount();

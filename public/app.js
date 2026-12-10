@@ -3,6 +3,7 @@
 
   const STORAGE_KEY = "chathouz-state-v1";
   const LAST_ACCOUNT_KEY = "chathouz-last-account-id";
+  const SCREEN_PRIVACY_KEY = "chathouz-screen-privacy";
   const COLORS = ["#8062dc", "#de7c89", "#4ea8a0", "#d6964e", "#6189d6", "#b96fb4", "#64a77c"];
   const EMOJI_GROUPS = [
     { id: "smileys", icon: "😀", name: "Smileys", items: ["😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","🫠","😉","😊","😇","🥰","😍","🤩","😘","😗","☺️","😚","😙","🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🫢","🫣","🤫","🤔","🫡","🤐","🤨","😐","😑","😶","🫥","😶‍🌫️","😏","😒","🙄","😬","😮‍💨","🤥","😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","😵‍💫","🤯","🤠","🥳","🥸","😎","🤓","🧐","😕","🫤","😟","🙁","☹️","😮","😯","😲","😳","🥺","🥹","😦","😧","😨","😰","😥","😢","😭","😱","😖","😣","😞","😓","😩","😫","🥱","😤","😡","😠","🤬","😈","👿","💀","☠️","💩","🤡","👹","👺","👻","👽","👾","🤖","😺","😸","😹","😻","😼","😽","🙀","😿","😾"] },
@@ -126,6 +127,9 @@
   const accountBlockedAlert = document.getElementById("accountBlockedAlert");
   const enableNotificationsButton = document.getElementById("enableNotificationsButton");
   const notificationStatus = document.getElementById("notificationStatus");
+  const screenPrivacyToggle = document.getElementById("screenPrivacyToggle");
+  const screenPrivacyStatus = document.getElementById("screenPrivacyStatus");
+  const privacyShield = document.getElementById("privacyShield");
   const installAppButton = document.getElementById("installAppButton");
   const installAppStatus = document.getElementById("installAppStatus");
   const blockedUsersList = document.getElementById("blockedUsersList");
@@ -199,11 +203,27 @@
     return splashPromise;
   }
 
+  const VOICE_MAX_DURATION_MS = 20000;
+  const VOICE_MIN_DURATION_MS = 500;
+  const VOICE_START_TIMEOUT_MS = 15000;
+  const VOICE_STOP_TIMEOUT_MS = 3000;
+  const VOICE_UPLOAD_TIMEOUT_MS = 30000;
+  const VOICE_MIME_TYPES = [
+    "audio/webm;codecs=opus",
+    "audio/ogg;codecs=opus",
+    "audio/mp4;codecs=mp4a.40.2",
+    "audio/mp4",
+    "audio/webm"
+  ];
   let feedbackTimer;
   let voiceRecording = null;
   let recordingTimeout = null;
   let recordingUiTimer = null;
+  let voiceState = "idle";
+  let voiceStartToken = 0;
+  let voiceCancelRequested = false;
   const recordingStatus = document.getElementById("recordingStatus");
+  const recordingLabel = document.getElementById("recordingLabel");
   const recordingTime = document.getElementById("recordingTime");
   const recordingMeterFill = document.getElementById("recordingMeterFill");
   let messageAudioContext = null;
@@ -215,29 +235,69 @@
     return minutes + ":" + seconds;
   }
 
+  function sampleVoiceInput(session) {
+    if (!session || !session.analyser || !session.analyserBuffer) return;
+    session.analyser.getByteTimeDomainData(session.analyserBuffer);
+    let peak = 0;
+    let total = 0;
+    let samples = 0;
+    for (let index = 0; index < session.analyserBuffer.length; index += 8) {
+      const delta = Math.abs(session.analyserBuffer[index] - 128) / 128;
+      if (delta > peak) peak = delta;
+      total += delta * delta;
+      samples += 1;
+    }
+    const rms = samples ? Math.sqrt(total / samples) : 0;
+    session.level = session.level * 0.72 + rms * 0.28;
+    const now = Date.now();
+    if (now - session.lastWaveSampleAt >= 90) {
+      session.waveform.push(Math.min(1, peak * 2.2));
+      session.lastWaveSampleAt = now;
+    }
+  }
+
   function updateRecordingUi() {
-    if (!voiceRecording || !recordingStatus || !recordingTime || !recordingMeterFill) return;
-    const elapsed = Math.min(20000, Date.now() - voiceRecording.startedAt);
+    if (voiceState !== "recording" || !voiceRecording || !recordingStatus || !recordingTime || !recordingMeterFill) return;
+    sampleVoiceInput(voiceRecording);
+    const elapsed = Math.min(VOICE_MAX_DURATION_MS, Date.now() - voiceRecording.startedAt);
     recordingTime.textContent = formatRecordingTime(elapsed) + " / 0:20";
     const level = Math.min(100, Math.max(6, Math.round((voiceRecording.level || 0) * 220)));
     recordingMeterFill.style.width = level + "%";
   }
 
-  function showRecordingUi() {
-    if (!recordingStatus || !recordingTime || !recordingMeterFill) return;
+  function showRecordingUi(mode) {
+    if (!recordingStatus) return;
     recordingStatus.hidden = false;
-    recordingMeterFill.style.width = "6%";
-    updateRecordingUi();
+    recordingStatus.classList.toggle("is-busy", mode !== "recording");
+    if (recordingLabel) {
+      recordingLabel.textContent = mode === "preparing" ? "Préparation" : mode === "sending" ? "Envoi" : "Enregistrement";
+    }
+    if (recordingTime) {
+      recordingTime.textContent = mode === "preparing"
+        ? "Autorisez le micro…"
+        : mode === "sending"
+          ? "Envoi en cours…"
+          : "0:00 / 0:20";
+    }
+    if (recordingMeterFill) recordingMeterFill.style.width = mode === "recording" ? "6%" : "0%";
     clearInterval(recordingUiTimer);
-    recordingUiTimer = setInterval(updateRecordingUi, 120);
+    recordingUiTimer = null;
+    if (mode === "recording") {
+      updateRecordingUi();
+      recordingUiTimer = setInterval(updateRecordingUi, 120);
+    }
   }
 
   function hideRecordingUi() {
     clearInterval(recordingUiTimer);
     recordingUiTimer = null;
-    if (recordingStatus) recordingStatus.hidden = true;
+    if (recordingStatus) {
+      recordingStatus.hidden = true;
+      recordingStatus.classList.remove("is-busy");
+    }
     if (recordingMeterFill) recordingMeterFill.style.width = "0%";
     if (recordingTime) recordingTime.textContent = "0:00 / 0:20";
+    if (recordingLabel) recordingLabel.textContent = "Enregistrement";
   }
   let messageExpiryTimer = null;
   let pendingFriendRemoval = null;
@@ -308,7 +368,8 @@
       outgoingRequests: [],
       suggestions: [],
       selectedId: null,
-      notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1"
+      notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1",
+      screenPrivacyEnabled: localStorage.getItem(SCREEN_PRIVACY_KEY) === "1"
     };
   }
 
@@ -363,7 +424,8 @@
           outgoingRequests: [],
           suggestions: [],
           selectedId: typeof saved.selectedId === "string" ? saved.selectedId : null,
-          notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1"
+          notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1",
+          screenPrivacyEnabled: localStorage.getItem(SCREEN_PRIVACY_KEY) === "1"
         };
       }
     } catch (error) {
@@ -567,6 +629,81 @@
     } catch (error) {
       console.warn("Impossible d’enregistrer la préférence de notifications.", error);
     }
+  }
+
+  let nativeGetDisplayMedia = null;
+
+  function blockPageScreenCapture(enabled) {
+    const mediaDevices = navigator.mediaDevices;
+    if (!mediaDevices) return;
+    if (!nativeGetDisplayMedia && typeof mediaDevices.getDisplayMedia === "function") {
+      nativeGetDisplayMedia = mediaDevices.getDisplayMedia;
+    }
+    if (!nativeGetDisplayMedia) return;
+    try {
+      Object.defineProperty(mediaDevices, "getDisplayMedia", {
+        configurable: true,
+        value: enabled
+          ? () => Promise.reject(new DOMException("La capture d’écran est désactivée dans Chathouz.", "NotAllowedError"))
+          : nativeGetDisplayMedia.bind(mediaDevices)
+      });
+    } catch (error) {
+      console.warn("Impossible de bloquer la capture d’écran dans cette page.", error);
+    }
+  }
+
+  function showPrivacyShield() {
+    if (!state.screenPrivacyEnabled) return;
+    document.documentElement.classList.add("privacy-active");
+    if (!privacyShield) return;
+    try {
+      if (!privacyShield.open) privacyShield.showModal();
+    } catch (error) {
+      console.warn("Impossible d’afficher l’écran de confidentialité.", error);
+    }
+  }
+
+  function hidePrivacyShield() {
+    document.documentElement.classList.remove("privacy-active");
+    if (!privacyShield) return;
+    try {
+      if (privacyShield.open) privacyShield.close();
+    } catch (error) {
+      console.warn("Impossible de fermer l’écran de confidentialité.", error);
+    }
+  }
+
+  function syncPrivacyShield() {
+    if (!state.screenPrivacyEnabled) {
+      hidePrivacyShield();
+      return;
+    }
+    if (document.hidden || !document.hasFocus()) showPrivacyShield();
+    else hidePrivacyShield();
+  }
+
+  function applyScreenPrivacy() {
+    const enabled = state.screenPrivacyEnabled === true;
+    document.body.classList.toggle("privacy-protection", enabled);
+    if (screenPrivacyToggle) screenPrivacyToggle.checked = enabled;
+    if (screenPrivacyStatus) {
+      screenPrivacyStatus.textContent = enabled
+        ? "Activé · L’aperçu multitâche est masqué. Une capture native reste contrôlée par le système."
+        : "Désactivé · Activez la protection pour masquer l’application en arrière-plan.";
+    }
+    blockPageScreenCapture(enabled);
+    syncPrivacyShield();
+  }
+
+  function setScreenPrivacyPreference(enabled) {
+    state.screenPrivacyEnabled = Boolean(enabled);
+    try {
+      localStorage.setItem(SCREEN_PRIVACY_KEY, enabled ? "1" : "0");
+    } catch (error) {
+      console.warn("Impossible d’enregistrer la préférence de confidentialité.", error);
+    }
+    applyScreenPrivacy();
+    showToast(enabled ? "Protection de l’écran activée." : "Protection de l’écran désactivée.");
   }
 
   function withTimeout(promise, ms, message) {
@@ -2465,13 +2602,16 @@
     setConnection("online", connectionLabel());
   }
 
-  async function addMessage(type, content, extra) {
-    const contact = currentContact();
+  async function addMessage(type, content, extra, options = {}) {
+    const contact = options.contactId
+      ? state.contacts.find((entry) => entry.id === options.contactId)
+      : currentContact();
     if (!contact || !ready) throw new Error("La conversation n'est pas prête.");
     const payload = { to: contact.id, type, content, ...(extra && typeof extra === "object" ? extra : {}) };
     const result = await api("/messages", {
       method: "POST",
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      timeoutMs: options.timeoutMs
     });
     if (!contact.messages.some((message) => message.id === result.message.id)) {
       contact.messages.push(result.message);
@@ -2700,19 +2840,21 @@
   }
 
   function discardVoiceRecording() {
-    if (!voiceRecording) return;
-    voiceRecording.active = false;
+    voiceCancelRequested = true;
+    voiceStartToken += 1;
     clearTimeout(recordingTimeout);
-    hideRecordingUi();
-    voiceRecording.processor.disconnect();
-    voiceRecording.source.disconnect();
-    voiceRecording.silentOutput.disconnect();
-    voiceRecording.stream.getTracks().forEach((track) => track.stop());
-    voiceRecording.audioContext.close().catch(() => {});
+    recordingTimeout = null;
+    if (voiceState === "starting") {
+      voiceState = "idle";
+      setVoiceIdleUi();
+      return;
+    }
+    if (voiceState !== "recording" || !voiceRecording) return;
+    const session = voiceRecording;
     voiceRecording = null;
-    voiceButton.classList.remove("recording");
-    voiceButton.setAttribute("aria-label", "Enregistrer une note vocale");
-    recordingHint.textContent = "Entrée pour envoyer";
+    voiceState = "idle";
+    releaseVoiceSession(session);
+    setVoiceIdleUi();
   }
 
   async function handleExpiredSession(noticeMessage) {
@@ -3297,6 +3439,7 @@
     updateNotificationUi();
     updateInstallUi();
     renderBlockedUsers();
+    applyScreenPrivacy();
     accountDialog.showModal();
     loadBlockedUsers();
   }
@@ -3791,131 +3934,383 @@
     return new Blob([wave], { type: "audio/wav" });
   }
 
+  function pickVoiceMimeType() {
+    if (typeof MediaRecorder === "undefined") return null;
+    if (typeof MediaRecorder.isTypeSupported !== "function") return "";
+    for (const type of VOICE_MIME_TYPES) {
+      try {
+        if (MediaRecorder.isTypeSupported(type)) return type;
+      } catch {
+        // Type refusé par le navigateur : on essaie le suivant.
+      }
+    }
+    return null;
+  }
+
+  function startFallbackRecorder(session) {
+    const processor = session.audioContext.createScriptProcessor(4096, 1, 1);
+    processor.addEventListener("audioprocess", (event) => {
+      if (!session.active) return;
+      session.chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    });
+    session.source.connect(processor);
+    processor.connect(session.silentOutput);
+    session.processor = processor;
+  }
+
+  function releaseVoiceSession(session) {
+    if (!session) return;
+    session.active = false;
+    if (session.recorder && session.recorder.state !== "inactive") {
+      try {
+        session.recorder.stop();
+      } catch {
+        // Le recorder a déjà été arrêté par le navigateur.
+      }
+    }
+    for (const node of [session.processor, session.source, session.analyser, session.silentOutput]) {
+      if (!node) continue;
+      try {
+        node.disconnect();
+      } catch {
+        // Noeud déjà déconnecté.
+      }
+    }
+    if (session.stream) {
+      for (const track of session.stream.getTracks()) {
+        track.onended = null;
+        try {
+          track.stop();
+        } catch {
+          // Piste déjà arrêtée.
+        }
+      }
+    }
+    if (session.audioContext && session.audioContext.state !== "closed") {
+      session.audioContext.close().catch((error) => console.warn("Impossible de fermer l’enregistreur vocal.", error));
+    }
+  }
+
+  function setVoiceIdleUi() {
+    clearTimeout(recordingTimeout);
+    recordingTimeout = null;
+    voiceButton.classList.remove("recording", "preparing", "sending");
+    voiceButton.setAttribute("aria-label", "Enregistrer une note vocale");
+    voiceButton.setAttribute("title", "Enregistrer une note vocale");
+    voiceButton.setAttribute("aria-pressed", "false");
+    voiceButton.removeAttribute("aria-busy");
+    recordingHint.textContent = "Entrée pour envoyer";
+    hideRecordingUi();
+  }
+
+  function setVoicePreparingUi() {
+    voiceButton.classList.remove("recording", "sending");
+    voiceButton.classList.add("preparing");
+    voiceButton.setAttribute("aria-label", "Préparation du microphone");
+    voiceButton.setAttribute("title", "Préparation du microphone");
+    voiceButton.setAttribute("aria-pressed", "false");
+    voiceButton.setAttribute("aria-busy", "true");
+    recordingHint.textContent = "Autorisez l’accès au microphone…";
+    showRecordingUi("preparing");
+  }
+
+  function setVoiceRecordingUi() {
+    voiceButton.classList.remove("preparing", "sending");
+    voiceButton.classList.add("recording");
+    voiceButton.setAttribute("aria-label", "Arrêter l’enregistrement");
+    voiceButton.setAttribute("title", "Arrêter l’enregistrement");
+    voiceButton.setAttribute("aria-pressed", "true");
+    voiceButton.setAttribute("aria-busy", "false");
+    recordingHint.textContent = "Touchez le micro pour terminer";
+    showRecordingUi("recording");
+  }
+
+  function setVoiceSendingUi(message, label) {
+    voiceButton.classList.remove("recording", "preparing");
+    voiceButton.classList.add("sending");
+    voiceButton.setAttribute("aria-label", label || "Envoi de la note vocale");
+    voiceButton.setAttribute("title", label || "Envoi de la note vocale");
+    voiceButton.setAttribute("aria-pressed", "false");
+    voiceButton.setAttribute("aria-busy", "true");
+    recordingHint.textContent = message;
+    showRecordingUi("sending");
+  }
+
+  async function requestMicrophone(constraints) {
+    const request = navigator.mediaDevices.getUserMedia(constraints);
+    try {
+      return await withTimeout(request, VOICE_START_TIMEOUT_MS, "L’accès au microphone ne répond pas.");
+    } catch (error) {
+      request
+        .then((lateStream) => lateStream.getTracks().forEach((track) => track.stop()))
+        .catch(() => {});
+      throw error;
+    }
+  }
+
+  function buildVoiceWaveform(session) {
+    const waveform = [];
+    if (!session.waveform.length) return waveform;
+    const barCount = Math.min(40, session.waveform.length);
+    for (let index = 0; index < barCount; index++) {
+      const start = Math.floor(index * session.waveform.length / barCount);
+      const end = Math.max(start + 1, Math.floor((index + 1) * session.waveform.length / barCount));
+      let peak = 0;
+      for (let point = start; point < end; point++) peak = Math.max(peak, session.waveform[point]);
+      waveform.push(Math.max(0.08, Math.min(1, Math.round(peak * 100) / 100)));
+    }
+    return waveform;
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.addEventListener("load", () => {
+        if (typeof reader.result === "string") resolve(reader.result);
+        else reject(new Error("Impossible de préparer la note vocale."));
+      });
+      reader.addEventListener("error", () => reject(new Error("Impossible de préparer la note vocale.")));
+      reader.readAsDataURL(blob);
+    });
+  }
+
   async function startRecording() {
+    if (voiceState !== "idle") return;
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AudioContextConstructor) {
-      showToast("L'enregistrement vocal n'est pas disponible dans ce navigateur.");
+      showToast("L’enregistrement vocal n’est pas disponible dans ce navigateur.");
       return;
     }
-    let stream;
-    let audioContext;
+    const contact = currentContact();
+    if (!contact || !ready) {
+      showToast("Sélectionnez une conversation avant d’enregistrer une note vocale.");
+      return;
+    }
+
+    const token = ++voiceStartToken;
+    voiceCancelRequested = false;
+    voiceState = "starting";
+    setVoicePreparingUi();
+    let stream = null;
+    let audioContext = null;
+
+    const releasePending = () => {
+      if (stream) {
+        for (const track of stream.getTracks()) {
+          try {
+            track.stop();
+          } catch {
+            // Piste déjà arrêtée.
+          }
+        }
+        stream = null;
+      }
+      if (audioContext && audioContext.state !== "closed") {
+        audioContext.close().catch(() => {});
+      }
+    };
+
     try {
       audioContext = new AudioContextConstructor();
-      if (audioContext.state === "suspended") await audioContext.resume();
+      if (audioContext.state === "suspended") await audioContext.resume().catch(() => {});
       const constraints = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
       try {
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        stream = await requestMicrophone(constraints);
       } catch (constraintError) {
         if (constraintError && (constraintError.name === "OverconstrainedError" || constraintError.name === "ConstraintNotSatisfiedError")) {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          stream = await requestMicrophone({ audio: true });
         } else {
           throw constraintError;
         }
       }
+
+      if (token !== voiceStartToken || voiceCancelRequested) {
+        releasePending();
+        if (token === voiceStartToken) {
+          voiceState = "idle";
+          setVoiceIdleUi();
+        }
+        return;
+      }
+
+      if (audioContext.state === "suspended") await audioContext.resume().catch(() => {});
+      if (token !== voiceStartToken || voiceCancelRequested) {
+        releasePending();
+        if (token === voiceStartToken) {
+          voiceState = "idle";
+          setVoiceIdleUi();
+        }
+        return;
+      }
+
       const source = audioContext.createMediaStreamSource(stream);
-      const processor = audioContext.createScriptProcessor(4096, 1, 1);
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.65;
       const silentOutput = audioContext.createGain();
       silentOutput.gain.value = 0;
-      const session = { audioContext, stream, source, processor, silentOutput, chunks: [], active: true, startedAt: Date.now(), level: 0, waveform: [] };
-      processor.addEventListener("audioprocess", (event) => {
-        if (!session.active) return;
-        const input = event.inputBuffer.getChannelData(0);
-        session.chunks.push(new Float32Array(input));
-        let sum = 0;
-        for (let i = 0; i < input.length; i += 16) sum += Math.abs(input[i]);
-        const instant = sum / Math.ceil(input.length / 16);
-        session.level = session.level * 0.75 + instant * 0.25;
-        // capture coarse waveform point (~every buffer)
-        let peak = 0;
-        for (let i = 0; i < input.length; i += 64) { const v = Math.abs(input[i]); if (v > peak) peak = v; }
-        session.waveform.push(Math.min(1, peak * 2.2));
-      });
-      source.connect(processor);
-      processor.connect(silentOutput);
+      source.connect(analyser);
+      analyser.connect(silentOutput);
       silentOutput.connect(audioContext.destination);
-      voiceRecording = session;
-      voiceButton.classList.add("recording");
-      voiceButton.setAttribute("aria-label", "Arrêter l'enregistrement");
-      recordingHint.textContent = "Touchez le micro pour arrêter";
-      try { showRecordingUi(); } catch (uiError) { console.warn("UI enregistrement indisponible.", uiError); }
-      recordingTimeout = setTimeout(stopRecording, 20000);
-    } catch (error) {
-      clearTimeout(recordingTimeout);
-      try { hideRecordingUi(); } catch (uiError) { /* ignore */ }
-      voiceButton.classList.remove("recording");
-      voiceButton.setAttribute("aria-label", "Enregistrer une note vocale");
-      recordingHint.textContent = "Entrée pour envoyer";
-      if (stream) stream.getTracks().forEach((track) => track.stop());
-      if (audioContext && audioContext.state !== "closed") {
-        audioContext.close().catch((closeError) => console.warn("Impossible de fermer l'enregistreur vocal.", closeError));
+
+      const session = {
+        audioContext,
+        stream,
+        source,
+        analyser,
+        analyserBuffer: new Uint8Array(analyser.fftSize),
+        silentOutput,
+        processor: null,
+        chunks: [],
+        recorder: null,
+        recorderData: [],
+        recorderMimeType: "",
+        recorderDone: null,
+        active: true,
+        startedAt: Date.now(),
+        level: 0,
+        lastWaveSampleAt: 0,
+        waveform: [],
+        contactId: contact.id,
+        contactName: contact.name
+      };
+
+      const mimeType = pickVoiceMimeType();
+      if (mimeType !== null) {
+        try {
+          const options = { audioBitsPerSecond: 48000 };
+          if (mimeType) options.mimeType = mimeType;
+          const recorder = new MediaRecorder(stream, options);
+          session.recorder = recorder;
+          session.recorderMimeType = recorder.mimeType || mimeType || "audio/webm";
+          session.recorderDone = new Promise((resolve) => {
+            recorder.addEventListener("stop", resolve, { once: true });
+            recorder.addEventListener("error", resolve, { once: true });
+          });
+          recorder.addEventListener("dataavailable", (event) => {
+            if (event.data && event.data.size) session.recorderData.push(event.data);
+          });
+          recorder.start(1000);
+        } catch (recorderError) {
+          console.warn("MediaRecorder indisponible, repli sur WAV.", recorderError);
+          if (session.recorder) {
+            try {
+              session.recorder.stop();
+            } catch {
+              // Le recorder n’a pas démarré.
+            }
+          }
+          session.recorder = null;
+          session.recorderData = [];
+          session.recorderDone = null;
+          startFallbackRecorder(session);
+        }
+      } else {
+        startFallbackRecorder(session);
       }
+
+      for (const track of stream.getTracks()) {
+        track.onended = () => {
+          if (voiceState === "recording" && voiceRecording === session) stopRecording();
+        };
+      }
+
+      voiceRecording = session;
+      voiceState = "recording";
+      setVoiceRecordingUi();
+      recordingTimeout = setTimeout(() => {
+        if (voiceState === "recording" && voiceRecording === session) stopRecording();
+      }, VOICE_MAX_DURATION_MS);
+    } catch (error) {
+      releasePending();
+      if (token !== voiceStartToken) return;
       voiceRecording = null;
-      console.error("Impossible d'accéder au microphone.", error);
+      voiceState = "idle";
+      setVoiceIdleUi();
+      console.error("Impossible d’accéder au microphone.", error);
       const name = error && error.name ? error.name : "";
-      let message = "Impossible de démarrer l'enregistrement vocal.";
+      let message = "Impossible de démarrer l’enregistrement vocal.";
       if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-        message = "Autorisez l'accès au microphone pour enregistrer une note vocale.";
+        message = "Autorisez l’accès au microphone pour enregistrer une note vocale.";
       } else if (name === "NotFoundError" || name === "DevicesNotFoundError") {
         message = "Aucun micro détecté sur cet appareil.";
       } else if (name === "NotReadableError" || name === "TrackStartError") {
         message = "Le micro est déjà utilisé par une autre application.";
       } else if (name === "SecurityError") {
-        message = "L'accès au micro est bloqué par le navigateur (HTTPS requis).";
+        message = "L’accès au micro est bloqué par le navigateur (HTTPS requis).";
       } else if (error && error.message) {
-        message = "Impossible de démarrer l'enregistrement vocal (" + error.message + ").";
+        message = "Impossible de démarrer l’enregistrement vocal (" + error.message + ").";
       }
       showToast(message);
     }
   }
 
-  function stopRecording() {
+  async function stopRecording() {
+    if (voiceState !== "recording" || !voiceRecording) return;
     const session = voiceRecording;
-    if (!session) return;
     voiceRecording = null;
-    session.active = false;
+    voiceState = "stopping";
     clearTimeout(recordingTimeout);
-    session.processor.disconnect();
-    session.source.disconnect();
-    session.silentOutput.disconnect();
-    session.stream.getTracks().forEach((track) => track.stop());
-    voiceButton.classList.remove("recording");
-    voiceButton.setAttribute("aria-label", "Enregistrer une note vocale");
-    hideRecordingUi();
-    recordingHint.textContent = "Entrée pour envoyer";
-    const sourceSampleRate = session.audioContext.sampleRate;
-    const sampleCount = session.chunks.reduce((length, chunk) => length + chunk.length, 0);
-    const durationMs = Math.max(1, Math.round(sampleCount / sourceSampleRate * 1000));
-    const waveform = [];
-    if (session.waveform.length) {
-      const barCount = Math.min(40, session.waveform.length);
-      for (let index = 0; index < barCount; index++) {
-        const start = Math.floor(index * session.waveform.length / barCount);
-        const end = Math.max(start + 1, Math.floor((index + 1) * session.waveform.length / barCount));
-        let peak = 0;
-        for (let point = start; point < end; point++) peak = Math.max(peak, session.waveform[point]);
-        waveform.push(Math.max(0.08, Math.min(1, Math.round(peak * 100) / 100)));
+    recordingTimeout = null;
+    clearInterval(recordingUiTimer);
+    recordingUiTimer = null;
+    const elapsedMs = Math.max(1, Date.now() - session.startedAt);
+    setVoiceSendingUi("Finalisation de la note vocale…", "Finalisation de la note vocale");
+
+    let blob = null;
+    try {
+      if (session.recorder) {
+        try {
+          if (session.recorder.state !== "inactive") session.recorder.stop();
+          await withTimeout(session.recorderDone, VOICE_STOP_TIMEOUT_MS, "La note vocale n’a pas pu être finalisée.");
+        } catch (error) {
+          console.warn("Finalisation de la note vocale incomplète.", error);
+        }
+        if (session.recorderData.length) {
+          const type = session.recorderMimeType || session.recorder.mimeType || "audio/webm";
+          blob = new Blob(session.recorderData, { type });
+        }
+      } else {
+        blob = encodeVoiceNote(session.chunks, session.audioContext.sampleRate);
       }
+    } finally {
+      releaseVoiceSession(session);
     }
-    const blob = encodeVoiceNote(session.chunks, sourceSampleRate);
-    session.chunks = [];
-    session.audioContext.close().catch((error) => console.warn("Impossible de fermer l'enregistreur vocal.", error));
-    if (!blob || blob.size <= 44) {
-      showToast("Aucun son n'a été enregistré. Réessayez.");
+
+    if (elapsedMs < VOICE_MIN_DURATION_MS || !blob || blob.size === 0) {
+      voiceState = "idle";
+      setVoiceIdleUi();
+      showToast(elapsedMs < VOICE_MIN_DURATION_MS
+        ? "Note vocale trop courte : enregistrez au moins une demi-seconde."
+        : "Aucun son n’a été enregistré. Réessayez.");
       return;
     }
-    const reader = new FileReader();
-    reader.addEventListener("load", async () => {
-      try {
-        if (typeof reader.result !== "string") throw new Error("Impossible de préparer la note vocale.");
-        await addMessage("audio", reader.result, { durationMs, waveform });
-      } catch (error) {
-        const contact = currentContact();
-        if (contact) handleConversationFailure(contact.id, error);
-        else handleServerFailure(error, "Impossible d'envoyer cette note vocale.");
+
+    voiceState = "sending";
+    setVoiceSendingUi("Envoi de la note vocale…", "Envoi de la note vocale");
+    const durationMs = Math.min(120000, Math.max(VOICE_MIN_DURATION_MS, Math.round(elapsedMs)));
+    const waveform = buildVoiceWaveform(session);
+
+    try {
+      const dataUrl = await blobToDataUrl(blob);
+      await addMessage("audio", dataUrl, { durationMs, waveform }, {
+        contactId: session.contactId,
+        timeoutMs: VOICE_UPLOAD_TIMEOUT_MS
+      });
+      if (session.contactId && state.selectedId !== session.contactId) {
+        showToast("Note vocale envoyée à " + (session.contactName || "votre contact") + ".");
       }
-    });
-    reader.addEventListener("error", () => showToast("Impossible de préparer la note vocale."));
-    reader.readAsDataURL(blob);
+    } catch (error) {
+      console.error("Impossible d’envoyer la note vocale.", error);
+      if (error && (error.status === 403 || error.status === 404) && session.contactId) {
+        await handleConversationFailure(session.contactId, error);
+      } else {
+        showToast(error && error.message ? error.message : "Impossible d’envoyer cette note vocale.");
+      }
+    } finally {
+      voiceState = "idle";
+      setVoiceIdleUi();
+    }
   }
 
   document.getElementById("copyId").addEventListener("click", () => {
@@ -4369,8 +4764,21 @@
   });
   document.addEventListener("contextmenu", (event) => event.preventDefault());
   voiceButton.addEventListener("click", () => {
-    if (voiceRecording) stopRecording();
-    else startRecording();
+    if (voiceState === "starting") {
+      voiceCancelRequested = true;
+      showToast("Enregistrement annulé.");
+      return;
+    }
+    if (voiceState === "recording") {
+      stopRecording();
+      return;
+    }
+    if (voiceState === "stopping") return;
+    if (voiceState === "sending") {
+      showToast("La note vocale est en cours d’envoi.");
+      return;
+    }
+    startRecording();
   });
   document.addEventListener("pointerdown", unlockMessageSound);
   document.addEventListener("keydown", unlockMessageSound);
@@ -4392,13 +4800,37 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", handleServiceWorkerMessage);
   }
+  if (screenPrivacyToggle) {
+    screenPrivacyToggle.addEventListener("change", () => {
+      setScreenPrivacyPreference(screenPrivacyToggle.checked);
+    });
+  }
+  if (privacyShield) {
+    privacyShield.addEventListener("cancel", (event) => event.preventDefault());
+    privacyShield.addEventListener("close", () => document.documentElement.classList.remove("privacy-active"));
+  }
+  window.addEventListener("blur", syncPrivacyShield);
+  window.addEventListener("focus", syncPrivacyShield);
+  window.addEventListener("pagehide", () => {
+    if (state.screenPrivacyEnabled) showPrivacyShield();
+    discardVoiceRecording();
+  });
+
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) suspendBackgroundWork();
-    else resumeForegroundWork();
+    if (document.hidden) {
+      if (voiceState === "recording") stopRecording();
+      else if (voiceState === "starting") voiceCancelRequested = true;
+      syncPrivacyShield();
+      suspendBackgroundWork();
+    } else {
+      syncPrivacyShield();
+      resumeForegroundWork();
+    }
   });
 
   async function bootstrap() {
     updateSplash(16, "Initialisation de Chathouz…");
+    applyScreenPrivacy();
     updateInstallUi();
     if ("serviceWorker" in navigator && window.isSecureContext) {
       registerServiceWorker().catch(() => {});
