@@ -19,6 +19,7 @@
   ];
   const MESSAGE_ACTION_WINDOW_MS = 20 * 60 * 1000;
   const PRESENCE_HEARTBEAT_MS = 10 * 1000;
+  const REALTIME_VISIBILITY_HEARTBEAT_MS = 15 * 1000;
   const BACKGROUND_SYNC_INTERVAL_MS = 2500;
   const REALTIME_SYNC_INTERVAL_MS = 30000;
   const MAX_BACKGROUND_BACKOFF_MS = 30000;
@@ -267,6 +268,7 @@
   let realtimeReady = false;
   let realtimeAttempts = 0;
   let realtimeConnectInFlight = false;
+  let realtimeVisibilityTimer = null;
   let reconnectTimer = null;
   let friendsRefreshTimer = null;
   const typingExpiryTimers = new Map();
@@ -1021,6 +1023,27 @@
     }
   }
 
+  function sendRealtimeVisibility(visible) {
+    return sendRealtimePayload({ type: "visibility", visible: Boolean(visible) });
+  }
+
+  function stopRealtimeVisibilityHeartbeat() {
+    clearInterval(realtimeVisibilityTimer);
+    realtimeVisibilityTimer = null;
+  }
+
+  function startRealtimeVisibilityHeartbeat() {
+    stopRealtimeVisibilityHeartbeat();
+    sendRealtimeVisibility(!document.hidden);
+    realtimeVisibilityTimer = setInterval(() => {
+      if (document.hidden) {
+        stopRealtimeVisibilityHeartbeat();
+        return;
+      }
+      if (!sendRealtimeVisibility(true)) stopRealtimeVisibilityHeartbeat();
+    }, REALTIME_VISIBILITY_HEARTBEAT_MS);
+  }
+
   function markSelectedConversationRead() {
     const contact = currentContact();
     if (contact) sendRealtimePayload({ type: "read", with: contact.id });
@@ -1077,6 +1100,8 @@
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
+    stopRealtimeVisibilityHeartbeat();
+    if (realtimeReady) sendRealtimeVisibility(false);
     const socket = realtimeSocket;
     realtimeSocket = null;
     realtimeReady = false;
@@ -1092,6 +1117,7 @@
 
   function handleRealtimeClose(socket, event) {
     if (realtimeSocket !== socket) return;
+    stopRealtimeVisibilityHeartbeat();
     realtimeSocket = null;
     const wasReady = realtimeReady;
     realtimeReady = false;
@@ -1120,6 +1146,7 @@
       if (!ready || !state.id) return;
       realtimeReady = true;
       realtimeAttempts = 0;
+      startRealtimeVisibilityHeartbeat();
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;

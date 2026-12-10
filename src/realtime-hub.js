@@ -7,6 +7,7 @@ import { USER_ID_PATTERN } from "./validation.js";
 
 const ALARM_INTERVAL_MS = 60 * 1000;
 const STALE_TYPING_MS = 60 * 1000;
+const FOREGROUND_STALE_MS = 45 * 1000;
 
 function send(ws, payload) {
   try {
@@ -50,11 +51,14 @@ export class RealtimeHub extends DurableObject {
     const pair = new WebSocketPair();
     const socket = pair[1];
     this.ctx.acceptWebSocket(socket, [userId]);
+    const connectedAt = Date.now();
     socket.serializeAttachment({
       userId,
       sid: sessionHash,
       socketId: crypto.randomUUID(),
-      connectedAt: Date.now()
+      connectedAt,
+      lastSeenAt: connectedAt,
+      visible: true
     });
 
     await touchPresence(this.env, userId);
@@ -76,10 +80,22 @@ export class RealtimeHub extends DurableObject {
       typeof push.userId === "string" && ids.has(push.userId) ? push.userId : null;
     let pushNeeded = false;
 
+    const now = Date.now();
     for (const recipientId of ids) {
       if (typeof recipientId !== "string" || !recipientId) continue;
       let delivered = 0;
+      let foreground = false;
       for (const ws of this.ctx.getWebSockets(recipientId)) {
+        const attachment = ws.deserializeAttachment();
+        const lastSeenAt = Number(attachment && (attachment.lastSeenAt || attachment.connectedAt));
+        if (
+          attachment &&
+          attachment.visible !== false &&
+          Number.isFinite(lastSeenAt) &&
+          now - lastSeenAt <= FOREGROUND_STALE_MS
+        ) {
+          foreground = true;
+        }
         try {
           ws.send(payload);
           delivered += 1;
@@ -87,7 +103,7 @@ export class RealtimeHub extends DurableObject {
           // Ignore les sockets en cours de fermeture.
         }
       }
-      if (recipientId === pushUserId && delivered === 0) pushNeeded = true;
+      if (recipientId === pushUserId && (!foreground || delivered === 0)) pushNeeded = true;
     }
 
     if (pushNeeded) {
@@ -126,6 +142,17 @@ export class RealtimeHub extends DurableObject {
     const attachment = ws.deserializeAttachment();
     if (!attachment || !attachment.userId) return;
     const userId = attachment.userId;
+    const seenAt = Date.now();
+    ws.serializeAttachment({ ...attachment, lastSeenAt: seenAt });
+
+    if (data.type === "visibility") {
+      ws.serializeAttachment({
+        ...attachment,
+        visible: data.visible === true,
+        lastSeenAt: seenAt
+      });
+      return;
+    }
 
     if (data.type === "ping") {
       send(ws, { type: "pong" });

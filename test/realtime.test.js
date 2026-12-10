@@ -1,6 +1,32 @@
-import { SELF } from "cloudflare:test";
+import { SELF, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { ORIGIN, api, createAccount, makeFriends, raw } from "./helpers.js";
+
+function base64url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function makePushSubscription() {
+  const keyPair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const publicKey = await crypto.subtle.exportKey("raw", keyPair.publicKey);
+  return {
+    endpoint: "https://fcm.googleapis.com/fcm/send/" + crypto.randomUUID(),
+    keys: {
+      p256dh: base64url(new Uint8Array(publicKey)),
+      auth: base64url(crypto.getRandomValues(new Uint8Array(16)))
+    }
+  };
+}
+
+async function waitFor(predicate, timeoutMs = 2000) {
+  const startedAt = Date.now();
+  while (!predicate()) {
+    if (Date.now() - startedAt > timeoutMs) throw new Error("Condition attendue non satisfaite.");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
 
 function waitForMessage(socket, predicate, timeoutMs = 3000) {
   return new Promise((resolve, reject) => {
@@ -91,6 +117,59 @@ describe("temps réel", () => {
     expect(presence.userId).toBe(bob.id);
 
     aliceSocket.socket.close(1000, "test");
+  });
+
+  it("n'envoie un push que si l'application n'est plus au premier plan", async () => {
+    const alice = await createAccount();
+    const bob = await createAccount();
+    await makeFriends(alice, bob);
+    const subscription = await makePushSubscription();
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
+    )
+      .bind(bob.id, subscription.endpoint, subscription.keys.p256dh, subscription.keys.auth, now, now)
+      .run();
+
+    const bobSocket = await openSocket(bob);
+    const originalFetch = globalThis.fetch;
+    const pushCalls = [];
+    globalThis.fetch = async (input, init) => {
+      pushCalls.push({ url: String(input), init });
+      return new Response(null, { status: 201 });
+    };
+
+    try {
+      const firstIncoming = waitForMessage(bobSocket.socket, (data) => data.type === "message:new");
+      await api("/api/messages", {
+        method: "POST",
+        user: alice,
+        body: { to: bob.id, type: "text", content: "premier plan" }
+      });
+      await firstIncoming;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(pushCalls).toHaveLength(0);
+
+      bobSocket.socket.send(JSON.stringify({ type: "visibility", visible: false }));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      const secondIncoming = waitForMessage(
+        bobSocket.socket,
+        (data) => data.type === "message:new" && data.message.content === "arriere plan"
+      );
+      await api("/api/messages", {
+        method: "POST",
+        user: alice,
+        body: { to: bob.id, type: "text", content: "arriere plan" }
+      });
+      await secondIncoming;
+      await waitFor(() => pushCalls.length > 0);
+      expect(pushCalls).toHaveLength(1);
+      expect(pushCalls[0].url).toBe(subscription.endpoint);
+    } finally {
+      globalThis.fetch = originalFetch;
+      bobSocket.socket.close(1000, "test");
+    }
   });
 
   it("consomme un ticket une seule fois", async () => {
