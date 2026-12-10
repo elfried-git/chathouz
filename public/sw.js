@@ -1,4 +1,4 @@
-const VERSION = "20261210-pwa3";
+const VERSION = "20261210-pwa4";
 const CACHE_NAME = "chathouz-shell-" + VERSION;
 const SHELL_URL = "/";
 const PRECACHE = [
@@ -40,6 +40,30 @@ function chatIdFromUrl(value) {
     return chatId && CHAT_ID_PATTERN.test(chatId) ? chatId : null;
   } catch {
     return null;
+  }
+}
+
+function withUnreadSuffix(body, unread) {
+  if (!Number.isInteger(unread) || unread < 2) return body;
+  const suffix = " · " + unread + " non lus";
+  return (body.slice(0, Math.max(1, 120 - suffix.length)) + suffix).trim();
+}
+
+async function updateAppBadge(count) {
+  const value = Math.floor(Number(count));
+  if (!Number.isFinite(value) || value < 0) return;
+  const target = self.navigator && typeof self.navigator.setAppBadge === "function"
+    ? self.navigator
+    : self.registration && typeof self.registration.setAppBadge === "function"
+      ? self.registration
+      : null;
+  if (!target) return;
+  try {
+    if (value > 0) await target.setAppBadge(value);
+    else if (typeof target.clearAppBadge === "function") await target.clearAppBadge();
+    else await target.setAppBadge(0);
+  } catch {
+    // Le badge d'icône peut être refusé ou absent selon la plateforme.
   }
 }
 
@@ -123,9 +147,10 @@ self.addEventListener("push", (event) => {
   const tag = typeof data.tag === "string" && data.tag.trim()
     ? data.tag.trim().slice(0, 64)
     : "chathouz-message";
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      body: body || "Nouveau message",
+  const unread = Number(data.unread);
+  event.waitUntil((async () => {
+    await self.registration.showNotification(title, {
+      body: withUnreadSuffix(body || "Nouveau message", unread),
       tag,
       renotify: true,
       silent: false,
@@ -135,8 +160,9 @@ self.addEventListener("push", (event) => {
       lang: "fr",
       timestamp: Date.now(),
       data: { url, chatId: chatIdFromUrl(url) }
-    })
-  );
+    });
+    if (Number.isInteger(unread) && unread >= 0) await updateAppBadge(unread);
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {

@@ -626,6 +626,28 @@
     });
   }
 
+  function totalUnreadCount() {
+    return state.contacts.reduce((total, contact) => total + (Number(contact.unreadCount) || 0), 0);
+  }
+
+  function syncAppBadge() {
+    const count = state.id ? Math.min(9999, totalUnreadCount()) : 0;
+    const setBadge = typeof navigator.setAppBadge === "function" ? navigator.setAppBadge.bind(navigator) : null;
+    const clearBadge = typeof navigator.clearAppBadge === "function" ? navigator.clearAppBadge.bind(navigator) : null;
+    if (!setBadge && !clearBadge) return;
+    try {
+      if (count > 0) {
+        if (setBadge) Promise.resolve(setBadge(count)).catch(() => {});
+      } else if (clearBadge) {
+        Promise.resolve(clearBadge()).catch(() => {});
+      } else if (setBadge) {
+        Promise.resolve(setBadge(0)).catch(() => {});
+      }
+    } catch {
+      // Badge indisponible sur ce navigateur.
+    }
+  }
+
   function updateNotificationUi() {
     if (!enableNotificationsButton || !notificationStatus) return;
     enableNotificationsButton.disabled = false;
@@ -1694,6 +1716,7 @@
   }
 
   function renderContacts() {
+    syncAppBadge();
     contactList.replaceChildren();
     contactCount.textContent = String(state.contacts.length);
     if (!state.contacts.length) {

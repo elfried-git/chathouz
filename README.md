@@ -53,7 +53,9 @@ VAPID_SUBJECT=https://chathouz.example.workers.dev
 
 `VAPID_SUBJECT` doit être une adresse `mailto:` ou une URL `https://`. Une paire VAPID ne peut pas être remplacée sans réabonner tous les appareils. Sans ces trois variables, l'API d'abonnement répond 503 et l'interface indique que les notifications push ne sont pas configurées.
 
-Les notifications push sont déclenchées par le Durable Object uniquement lorsqu'aucune socket du destinataire n'a reçu le message : un navigateur ouvert, même en arrière-plan, continue donc de recevoir l'événement en temps réel. Les notifications locales utilisent le même tag que le push pour éviter les doublons.
+Les notifications push sont déclenchées par le Durable Object lorsqu'aucune socket du destinataire n'est réellement au premier plan : l'application signale sa visibilité et envoie un heartbeat, ce qui évite qu'une socket mise en veille en arrière-plan bloque le push. Chaque push transporte le nombre total de messages non lus, appliqué au badge de l'icône par le service worker. Quand l'application est ouverte, elle synchronise également ce badge et l'efface après lecture. Les notifications locales utilisent le même tag que le push pour éviter les doublons.
+
+Le badge numérique d'icône est disponible sur iOS 16.4+ (application ajoutée à l'écran d'accueil) et sur les navigateurs de bureau compatibles. Chrome Android n'expose pas cette API : le total est alors ajouté au texte de la notification, et certains lanceurs Android affichent en plus un point ou un compteur selon leurs réglages.
 
 Pour tester sur iPhone, l'application doit d'abord être ajoutée à l'écran d'accueil (iOS 16.4+) : Safari n'expose les notifications push qu'en mode application installée.
 
@@ -92,7 +94,7 @@ npm test          # tests Workers/D1/R2/WebSocket/push sous Miniflare
 npm run smoke     # deux vrais clients WebSocket contre un Worker local
 ```
 
-`test/push.test.js` couvre la clé publique, la validation des abonnements, le remplacement et la réattribution d'endpoint, la suppression à la déconnexion/reconnexion, ainsi que l'envoi et le nettoyage des abonnements expirés. L'envoi réseau est simulé : aucun message réel n'est envoyé au service push pendant les tests.
+`test/push.test.js` couvre la clé publique, la validation des abonnements, le remplacement et la réattribution d'endpoint, la suppression à la déconnexion/reconnexion, le compteur de non-lus, ainsi que l'envoi et le nettoyage des abonnements expirés. L'envoi réseau est simulé : aucun message réel n'est envoyé au service push pendant les tests.
 
 Le smoke test suppose `npm run dev` déjà lancé sur `http://127.0.0.1:8787`. On peut cibler une autre URL :
 

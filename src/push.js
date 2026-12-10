@@ -3,6 +3,7 @@ import { USER_ID_PATTERN } from "./validation.js";
 
 const CHAT_URL_PATTERN = /^\/\?chat=(CH-[A-Z0-9]{6})$/;
 const FRESH_SUBSCRIPTION_MS = 2 * 60 * 1000;
+const MAX_UNREAD = 9999;
 const URL_SAFE_BASE64 = /^[A-Za-z0-9_-]{20,}$/;
 
 function cleanText(value, maxLength) {
@@ -22,7 +23,7 @@ export function getVapidConfig(env) {
   return { publicKey, privateKey, subject };
 }
 
-function normalizePayload(payload) {
+export function normalizePayload(payload) {
   if (!payload || typeof payload !== "object") return null;
   const title = cleanText(payload.title, 60);
   if (!title) return null;
@@ -32,6 +33,8 @@ function normalizePayload(payload) {
   if (typeof payload.url === "string" && CHAT_URL_PATTERN.test(payload.url)) normalized.url = payload.url;
   const tag = cleanText(payload.tag, 64);
   if (tag) normalized.tag = tag;
+  const unread = Number(payload.unread);
+  if (Number.isInteger(unread) && unread > 0) normalized.unread = Math.min(MAX_UNREAD, unread);
   return normalized;
 }
 

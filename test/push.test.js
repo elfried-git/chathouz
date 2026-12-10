@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { getVapidConfig, sendPushToUser } from "../src/push.js";
+import { getVapidConfig, normalizePayload, sendPushToUser } from "../src/push.js";
 import { api, createAccount, raw } from "./helpers.js";
 
 function base64url(bytes) {
@@ -200,6 +200,18 @@ describe("abonnements push", () => {
 
     await api("/api/auth/logout-others", { method: "POST", user, body: {} });
     expect((await subscriptionRow(user.id)).endpoint).toBe(subscription.endpoint);
+  });
+});
+
+describe("contenu des notifications", () => {
+  it("normalise le compteur de messages non lus", () => {
+    expect(normalizePayload({ title: "Test", unread: 4 })).toMatchObject({ unread: 4 });
+    expect(normalizePayload({ title: "Test", unread: "4" })).toMatchObject({ unread: 4 });
+    expect(normalizePayload({ title: "Test", unread: 100000 })).toMatchObject({ unread: 9999 });
+    expect(normalizePayload({ title: "Test", unread: 0 })).not.toHaveProperty("unread");
+    expect(normalizePayload({ title: "Test", unread: -1 })).not.toHaveProperty("unread");
+    expect(normalizePayload({ title: "Test", unread: 1.5 })).not.toHaveProperty("unread");
+    expect(normalizePayload({ title: "Test", unread: "beaucoup" })).not.toHaveProperty("unread");
   });
 });
 

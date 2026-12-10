@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { authenticate } from "../auth.js";
 import {
   getCursor,
+  getUnreadTotal,
   isBlockedEitherWay,
   isFriend,
   normalizeReactions,
@@ -130,6 +131,7 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       throw error;
     }
     const message = publicMessage(env, stored);
+    const unread = await getUnreadTotal(env.DB, body.to).catch(() => 0);
     publishEvent(env, ctx, [senderId, body.to], {
       type: "message:new",
       message,
@@ -140,7 +142,8 @@ export async function handleMessagesRoute(request, env, ctx, url) {
         title: publicDisplayName(sender, "Nouveau message"),
         body: pushPreview(stored),
         url: "/?chat=" + senderId,
-        tag: "chathouz-" + senderId + "-" + stored.id
+        tag: "chathouz-" + senderId + "-" + stored.id,
+        unread
       }
     });
     return json({ message }, 201);

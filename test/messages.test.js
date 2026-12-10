@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { getUnreadTotal } from "../src/db.js";
 import { api, createAccount, makeFriends, raw, sendMessage } from "./helpers.js";
 
 function conversation(user, contact) {
@@ -35,6 +36,33 @@ describe("messages", () => {
     expect(firstSeen.readAt).toBeTruthy();
     const secondSeen = receipts.messages.find((message) => message.id === second.id);
     expect(secondSeen.readAt).toBeTruthy();
+  });
+
+  it("compte les messages non lus du destinataire", async () => {
+    const alice = await createAccount();
+    const bob = await createAccount();
+    await makeFriends(alice, bob);
+
+    await sendMessage(alice, bob, "premier non lu");
+    await sendMessage(alice, bob, "deuxième non lu");
+    expect(await getUnreadTotal(env.DB, bob.id)).toBe(2);
+
+    const friends = await api("/api/friend-requests", { user: bob });
+    expect(friends.friends.find((friend) => friend.id === alice.id).unreadCount).toBe(2);
+
+    await conversation(bob, alice);
+    expect(await getUnreadTotal(env.DB, bob.id)).toBe(0);
+  });
+
+  it("ignore les non-lus d’un ami retiré", async () => {
+    const alice = await createAccount();
+    const bob = await createAccount();
+    await makeFriends(alice, bob);
+    await sendMessage(alice, bob, "message orphelin");
+
+    expect(await getUnreadTotal(env.DB, bob.id)).toBe(1);
+    await api("/api/friends/" + encodeURIComponent(alice.id), { method: "DELETE", user: bob });
+    expect(await getUnreadTotal(env.DB, bob.id)).toBe(0);
   });
 
   it("modifie un message texte récent puis refuse au-delà de 20 minutes", async () => {

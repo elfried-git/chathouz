@@ -126,6 +126,16 @@ export async function getUnreadCounts(db, userId) {
   return counts;
 }
 
+export async function getUnreadTotal(db, userId) {
+  const row = await db.prepare(
+    "SELECT COUNT(*) AS count FROM messages m " +
+    "WHERE m.to_user = ? AND m.deleted_at IS NULL AND m.read_at IS NULL AND EXISTS (" +
+    "SELECT 1 FROM friend_requests f WHERE f.status = 'accepted' AND (" +
+    "(f.from_user = ? AND f.to_user = m.from_user) OR (f.from_user = m.from_user AND f.to_user = ?)))"
+  ).bind(userId, userId, userId).first();
+  return row ? Number(row.count) || 0 : 0;
+}
+
 export async function getUsersMap(db, ids) {
   if (!ids.length) return new Map();
   const placeholders = ids.map(() => "?").join(",");
