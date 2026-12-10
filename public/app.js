@@ -125,6 +125,8 @@
   const accountBlockedAlert = document.getElementById("accountBlockedAlert");
   const enableNotificationsButton = document.getElementById("enableNotificationsButton");
   const notificationStatus = document.getElementById("notificationStatus");
+  const installAppButton = document.getElementById("installAppButton");
+  const installAppStatus = document.getElementById("installAppStatus");
   const blockedUsersList = document.getElementById("blockedUsersList");
   const blockedUsersStatus = document.getElementById("blockedUsersStatus");
   const logoutAccountButton = document.getElementById("logoutAccountButton");
@@ -270,6 +272,16 @@
   const typingExpiryTimers = new Map();
   const QUICK_REACTIONS = ["❤️","😂","😮","😢","👍","🔥"];
   const NOTIFICATIONS_PREF_KEY = "chathouz-notifications-enabled";
+  const PUSH_ICON = "/icons/icon-192.png";
+  const PUSH_BADGE = "/icons/badge-96.png";
+  let pushStatus = "idle";
+  let pushError = "";
+  let pushBusy = false;
+  let pushSubscription = null;
+  let vapidPublicKey = null;
+  let swRegistration = null;
+  let deferredInstallPrompt = null;
+  let pendingChatId = readChatIdFromLocation();
 
   function createEmptyState() {
     return {
@@ -341,7 +353,8 @@
           incomingRequests: [],
           outgoingRequests: [],
           suggestions: [],
-          selectedId: typeof saved.selectedId === "string" ? saved.selectedId : null
+          selectedId: typeof saved.selectedId === "string" ? saved.selectedId : null,
+          notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1"
         };
       }
     } catch (error) {
@@ -449,38 +462,152 @@
     return notificationsSupported() ? Notification.permission : "unsupported";
   }
 
+  function pushSupported() {
+    return notificationsSupported() &&
+      "serviceWorker" in navigator &&
+      "PushManager" in window &&
+      window.isSecureContext;
+  }
+
+  function isStandaloneApp() {
+    return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  }
+
+  function isIosDevice() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  function pushNeedsInstall() {
+    return isIosDevice() && !isStandaloneApp();
+  }
+
+  function setNotificationsPreference(enabled) {
+    state.notificationsEnabled = Boolean(enabled);
+    try {
+      localStorage.setItem(NOTIFICATIONS_PREF_KEY, enabled ? "1" : "0");
+    } catch (error) {
+      console.warn("Impossible d’enregistrer la préférence de notifications.", error);
+    }
+  }
+
+  function withTimeout(promise, ms, message) {
+    let timer;
+    return Promise.race([
+      promise.finally(() => clearTimeout(timer)),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), ms);
+      })
+    ]);
+  }
+
+  function arrayBufferToBase64Url(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function urlBase64ToUint8Array(value) {
+    const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+    const binary = atob(padded);
+    return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  }
+
+  async function getServiceWorkerRegistration() {
+    if (!("serviceWorker" in navigator)) throw new Error("Service worker indisponible.");
+    if (swRegistration && swRegistration.active) return swRegistration;
+    return withTimeout(navigator.serviceWorker.ready, 8000, "Le service worker ne répond pas.");
+  }
+
+  async function fetchVapidPublicKey(force) {
+    if (vapidPublicKey && !force) return vapidPublicKey;
+    const result = await api("/push/public-key");
+    if (!result || typeof result.publicKey !== "string" || !result.publicKey) {
+      throw new Error("Clé de notification indisponible.");
+    }
+    vapidPublicKey = result.publicKey;
+    return vapidPublicKey;
+  }
+
+  function subscriptionMatchesKey(subscription, key) {
+    if (!subscription || !subscription.options || !subscription.options.applicationServerKey) return true;
+    return arrayBufferToBase64Url(subscription.options.applicationServerKey) === key;
+  }
+
+  async function uploadPushSubscription(subscription) {
+    const data = subscription.toJSON();
+    if (!data || !data.endpoint || !data.keys || !data.keys.p256dh || !data.keys.auth) {
+      throw new Error("Abonnement push incomplet.");
+    }
+    await api("/push/subscription", {
+      method: "POST",
+      body: JSON.stringify({ endpoint: data.endpoint, keys: data.keys }),
+      timeoutMs: 8000
+    });
+  }
+
   function updateNotificationUi() {
     if (!enableNotificationsButton || !notificationStatus) return;
-    if (!notificationsSupported()) {
-      notificationStatus.textContent = "Les notifications ne sont pas disponibles sur ce navigateur.";
+    enableNotificationsButton.disabled = false;
+    if (!pushSupported()) {
+      notificationStatus.textContent = "Les notifications push ne sont pas disponibles sur ce navigateur.";
       enableNotificationsButton.textContent = "Notifications indisponibles";
       enableNotificationsButton.disabled = true;
       return;
     }
-    const permission = notificationPermission();
-    const enabled = state.notificationsEnabled && permission === "granted";
-    enableNotificationsButton.disabled = false;
-    if (enabled) {
-      notificationStatus.textContent = "Notifications activées pour les nouveaux messages quand l’onglet est inactif.";
-      enableNotificationsButton.textContent = "Notifications activées";
+    if (pushNeedsInstall()) {
+      notificationStatus.textContent = "Ajoutez Chathouz à l’écran d’accueil, puis ouvrez l’application pour activer les notifications.";
+      enableNotificationsButton.textContent = "Installez d’abord l’application";
+      enableNotificationsButton.disabled = true;
       return;
     }
+    const permission = notificationPermission();
     if (permission === "denied") {
       notificationStatus.textContent = "Les notifications sont bloquées par le navigateur. Autorisez-les dans les réglages du site.";
       enableNotificationsButton.textContent = "Notifications bloquées";
+      enableNotificationsButton.disabled = true;
       return;
     }
-    notificationStatus.textContent = "Recevez une alerte quand un message arrive et que l’onglet est inactif.";
+    if (pushBusy) {
+      notificationStatus.textContent = "Mise à jour des notifications…";
+      enableNotificationsButton.textContent = "Un instant…";
+      enableNotificationsButton.disabled = true;
+      return;
+    }
+    if (pushStatus === "error") {
+      notificationStatus.textContent = pushError || "Impossible de synchroniser les notifications push.";
+      enableNotificationsButton.textContent = "Réessayer";
+      return;
+    }
+    const active = pushStatus === "synced" ||
+      (pushSubscription && state.notificationsEnabled && permission === "granted");
+    if (active) {
+      notificationStatus.textContent = "Notifications push activées, même lorsque l’application est fermée.";
+      enableNotificationsButton.textContent = "Désactiver les notifications";
+      return;
+    }
+    notificationStatus.textContent = "Recevez une alerte même lorsque l’application est fermée.";
     enableNotificationsButton.textContent = "Activer les notifications";
   }
 
-  async function enableBrowserNotifications() {
-    if (!notificationsSupported()) {
-      showToast("Les notifications ne sont pas disponibles sur ce navigateur.");
+  async function enablePush() {
+    if (!pushSupported()) {
+      showToast("Les notifications push ne sont pas disponibles sur ce navigateur.");
       updateNotificationUi();
       return;
     }
+    if (pushNeedsInstall()) {
+      showToast("Ajoutez Chathouz à l’écran d’accueil pour activer les notifications.");
+      updateNotificationUi();
+      return;
+    }
+    if (pushBusy) return;
     unlockMessageSound();
+    pushBusy = true;
+    pushError = "";
+    updateNotificationUi();
     let permission = notificationPermission();
     if (permission === "default") {
       try {
@@ -489,18 +616,123 @@
         console.warn("Demande de permission notification impossible.", error);
       }
     }
-    if (permission === "granted") {
-      state.notificationsEnabled = true;
-      localStorage.setItem(NOTIFICATIONS_PREF_KEY, "1");
-      showToast("Notifications activées.");
-    } else if (permission === "denied") {
-      state.notificationsEnabled = false;
-      localStorage.setItem(NOTIFICATIONS_PREF_KEY, "0");
-      showToast("Notifications bloquées par le navigateur.");
-    } else {
-      showToast("Permission de notification non accordée.");
+    if (permission !== "granted") {
+      setNotificationsPreference(false);
+      pushStatus = "idle";
+      pushBusy = false;
+      showToast(permission === "denied" ? "Notifications bloquées par le navigateur." : "Permission de notification non accordée.");
+      updateNotificationUi();
+      return;
     }
+
+    try {
+      const registration = await getServiceWorkerRegistration();
+      const key = await fetchVapidPublicKey(true);
+      let subscription = await registration.pushManager.getSubscription();
+      if (subscription && !subscriptionMatchesKey(subscription, key)) {
+        await subscription.unsubscribe().catch(() => {});
+        subscription = null;
+      }
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(key)
+        });
+      }
+      await uploadPushSubscription(subscription);
+      pushSubscription = subscription;
+      pushStatus = "synced";
+      setNotificationsPreference(true);
+      showToast("Notifications push activées.");
+    } catch (error) {
+      console.warn("Activation des notifications push impossible.", error);
+      pushStatus = "error";
+      if (error && error.name === "NotAllowedError") {
+        pushError = "Notifications bloquées par le navigateur.";
+        setNotificationsPreference(false);
+      } else if (error && error.status === 503) {
+        pushError = "Les notifications push ne sont pas configurées sur le serveur.";
+      } else {
+        pushError = "Impossible d’activer les notifications push.";
+      }
+      showToast(pushError);
+    } finally {
+      pushBusy = false;
+      updateNotificationUi();
+    }
+  }
+
+  async function disablePush(options = {}) {
+    const { silent = false, deleteServer = true } = options;
+    if (pushBusy) return;
+    pushBusy = true;
     updateNotificationUi();
+    const subscription = pushSubscription;
+    try {
+      if (deleteServer && subscription && subscription.endpoint) {
+        await api("/push/subscription", {
+          method: "DELETE",
+          body: JSON.stringify({ endpoint: subscription.endpoint }),
+          timeoutMs: 4000
+        }).catch(() => {});
+      }
+      if (subscription) await subscription.unsubscribe().catch(() => {});
+    } finally {
+      pushSubscription = null;
+      pushStatus = "idle";
+      pushError = "";
+      setNotificationsPreference(false);
+      pushBusy = false;
+      updateNotificationUi();
+      if (!silent) showToast("Notifications désactivées.");
+    }
+  }
+
+  async function initPush() {
+    updateNotificationUi();
+    if (!state.id || !pushSupported() || pushNeedsInstall() || notificationPermission() === "denied") return;
+    try {
+      vapidPublicKey = await fetchVapidPublicKey();
+    } catch (error) {
+      console.warn("Clé publique de notification indisponible.", error);
+      return;
+    }
+    if (notificationPermission() !== "granted") {
+      if (state.notificationsEnabled) setNotificationsPreference(false);
+      pushStatus = "idle";
+      updateNotificationUi();
+      return;
+    }
+    try {
+      const registration = await getServiceWorkerRegistration();
+      let subscription = await registration.pushManager.getSubscription();
+      if (subscription && !subscriptionMatchesKey(subscription, vapidPublicKey)) {
+        await subscription.unsubscribe().catch(() => {});
+        subscription = null;
+        if (state.notificationsEnabled) setNotificationsPreference(false);
+      }
+      if (!subscription) {
+        pushSubscription = null;
+        pushStatus = "idle";
+        if (state.notificationsEnabled) setNotificationsPreference(false);
+        return;
+      }
+      pushSubscription = subscription;
+      await uploadPushSubscription(subscription);
+      pushStatus = "synced";
+      pushError = "";
+      setNotificationsPreference(true);
+    } catch (error) {
+      console.warn("Synchronisation des notifications push impossible.", error);
+      if (pushSubscription) {
+        pushStatus = "error";
+        pushError = "Impossible de synchroniser les notifications push.";
+      } else {
+        pushStatus = "idle";
+      }
+    } finally {
+      updateNotificationUi();
+    }
   }
 
   function maybeNotifyIncomingMessage(contact, message) {
@@ -511,24 +743,182 @@
     const key = `${contact.id}:${message.id}`;
     if (key === lastNotifiedKey) return;
     lastNotifiedKey = key;
+    const title = contact.name || "Nouveau message";
     const body = messagePreviewText(message);
-    try {
-      const notification = new Notification(contact.name || "Nouveau message", {
-        body,
-        tag: "chathouz-" + contact.id,
-        renotify: true
-      });
-      notification.onclick = () => {
-        window.focus();
-        if (contact.id) selectContact(contact.id).catch((error) => {
-          console.error("Impossible d'ouvrir la conversation depuis la notification.", error);
+    const notificationOptions = {
+      body,
+      tag: "chathouz-" + contact.id,
+      renotify: true,
+      icon: PUSH_ICON,
+      badge: PUSH_BADGE,
+      data: { url: "/?chat=" + contact.id, chatId: contact.id }
+    };
+    (async () => {
+      if ("serviceWorker" in navigator) {
+        try {
+          const registration = await withTimeout(navigator.serviceWorker.ready, 3000, "Service worker indisponible.");
+          await registration.showNotification(title, notificationOptions);
+          return;
+        } catch (error) {
+          console.warn("Notification via le service worker impossible.", error);
+        }
+      }
+      try {
+        const notification = new Notification(title, {
+          body,
+          tag: notificationOptions.tag,
+          renotify: true,
+          icon: PUSH_ICON
         });
-        notification.close();
-      };
-      setTimeout(() => notification.close(), 6000);
-    } catch (error) {
-      console.warn("Impossible d'afficher la notification.", error);
+        notification.onclick = () => {
+          window.focus();
+          selectContact(contact.id).catch((error) => {
+            console.error("Impossible d'ouvrir la conversation depuis la notification.", error);
+          });
+          notification.close();
+        };
+        setTimeout(() => notification.close(), 6000);
+      } catch (error) {
+        console.warn("Impossible d'afficher la notification.", error);
+      }
+    })();
+  }
+
+  function readChatIdFromLocation() {
+    try {
+      return normalizeAccountId(new URLSearchParams(window.location.search).get("chat"));
+    } catch {
+      return null;
     }
+  }
+
+  function clearChatQuery() {
+    try {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has("chat")) return;
+      url.searchParams.delete("chat");
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } catch {
+      // URL non modifiable : la navigation reste fonctionnelle.
+    }
+  }
+
+  async function openChatById(rawId) {
+    const id = normalizeAccountId(rawId);
+    if (!id) {
+      showToast("Conversation introuvable.");
+      return false;
+    }
+    let contact = state.contacts.find((entry) => entry.id === id);
+    if (!contact) {
+      await syncFriendRequests(false).catch(() => {});
+      contact = state.contacts.find((entry) => entry.id === id);
+    }
+    if (!contact) {
+      showToast("Cette conversation n’est plus disponible.");
+      return false;
+    }
+    await selectContact(id);
+    return true;
+  }
+
+  async function consumePendingChat() {
+    if (!pendingChatId || !ready || !state.id) return;
+    const id = pendingChatId;
+    pendingChatId = null;
+    clearChatQuery();
+    await openChatById(id);
+  }
+
+  function queueChatNavigation(rawId) {
+    const id = normalizeAccountId(rawId);
+    if (!id) return;
+    pendingChatId = id;
+    if (ready && state.id) {
+      consumePendingChat().catch((error) => {
+        console.warn("Ouverture de la conversation demandée impossible.", error);
+      });
+    }
+  }
+
+  function handleServiceWorkerMessage(event) {
+    const data = event.data;
+    if (!data || data.type !== "push:navigate") return;
+    let id = normalizeAccountId(data.chatId);
+    if (!id && typeof data.url === "string") {
+      try {
+        id = normalizeAccountId(new URL(data.url, window.location.origin).searchParams.get("chat"));
+      } catch {
+        id = null;
+      }
+    }
+    if (id) queueChatNavigation(id);
+  }
+
+  function updateInstallUi() {
+    if (!installAppButton || !installAppStatus) return;
+    if (isStandaloneApp()) {
+      installAppStatus.textContent = "Chathouz est installé sur cet appareil.";
+      installAppButton.hidden = true;
+      return;
+    }
+    if (isIosDevice()) {
+      installAppStatus.textContent = "Sur iPhone ou iPad, touchez Partager puis « Sur l’écran d’accueil ».";
+      installAppButton.hidden = true;
+      return;
+    }
+    if (deferredInstallPrompt) {
+      installAppStatus.textContent = "Installez Chathouz sur votre écran d’accueil pour un accès rapide.";
+      installAppButton.hidden = false;
+      return;
+    }
+    installAppStatus.textContent = "Utilisez le menu du navigateur pour installer Chathouz.";
+    installAppButton.hidden = true;
+  }
+
+  async function promptInstall() {
+    const promptEvent = deferredInstallPrompt;
+    if (!promptEvent) {
+      updateInstallUi();
+      return;
+    }
+    deferredInstallPrompt = null;
+    promptEvent.prompt();
+    try {
+      const choice = await promptEvent.userChoice;
+      if (choice && choice.outcome === "accepted") showToast("Installation de Chathouz lancée.");
+    } catch (error) {
+      console.warn("Invite d’installation impossible.", error);
+    }
+    updateInstallUi();
+  }
+
+  async function registerServiceWorker() {
+    if (!("serviceWorker" in navigator) || !window.isSecureContext) return null;
+    try {
+      const registration = await navigator.serviceWorker.register("/sw.js", {
+        scope: "/",
+        updateViaCache: "none"
+      });
+      swRegistration = registration;
+      registration.update().catch(() => {});
+      return registration;
+    } catch (error) {
+      console.warn("Service worker indisponible.", error);
+      return null;
+    }
+  }
+
+  function togglePushNotifications() {
+    if (pushStatus === "error") {
+      enablePush();
+      return;
+    }
+    if (pushSubscription || pushStatus === "synced") {
+      disablePush();
+      return;
+    }
+    enablePush();
   }
 
   function connectionLabel() {
@@ -2775,6 +3165,7 @@
     accountNewRecoveryResult.hidden = true;
     refreshAccountDialogUi();
     updateNotificationUi();
+    updateInstallUi();
     renderBlockedUsers();
     accountDialog.showModal();
     loadBlockedUsers();
@@ -2863,6 +3254,7 @@
 
     discardVoiceRecording();
 
+    await disablePush({ silent: true, deleteServer: false });
     ready = false;
     disconnectRealtime();
     editingMessageId = null;
@@ -3118,6 +3510,13 @@
     }
     startBackgroundSync();
     connectRealtime();
+    initPush().catch((error) => {
+      console.warn("Initialisation des notifications push impossible.", error);
+    });
+    updateInstallUi();
+    consumePendingChat().catch((error) => {
+      console.warn("Ouverture de la conversation depuis le lien impossible.", error);
+    });
   }
 
   async function initialize() {
@@ -3470,7 +3869,8 @@
   });
 
   openAccountModal.addEventListener("click", openAccountDialogModal);
-  enableNotificationsButton.addEventListener("click", enableBrowserNotifications);
+  enableNotificationsButton.addEventListener("click", togglePushNotifications);
+  if (installAppButton) installAppButton.addEventListener("click", promptInstall);
   closeAccountDialog.addEventListener("click", () => accountDialog.close());
   accountDialog.addEventListener("click", (event) => {
     if (event.target === accountDialog) accountDialog.close();
@@ -3848,6 +4248,19 @@
   window.addEventListener("focus", resumeForegroundWork);
   window.addEventListener("online", resumeForegroundWork);
   window.addEventListener("offline", () => setConnection("offline", "Connexion perdue"));
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    updateInstallUi();
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    updateInstallUi();
+    showToast("Chathouz est installé sur cet appareil.");
+  });
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", handleServiceWorkerMessage);
+  }
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) suspendBackgroundWork();
     else resumeForegroundWork();
@@ -3855,6 +4268,10 @@
 
   async function bootstrap() {
     updateSplash(16, "Initialisation de Chathouz…");
+    updateInstallUi();
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+      registerServiceWorker().catch(() => {});
+    }
     try {
       await initialize();
     } finally {

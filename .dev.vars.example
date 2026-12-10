@@ -1,2 +1,5 @@
 REALTIME_TICKET_SECRET=replace-with-a-long-random-value
 MEDIA_SIGNING_SECRET=replace-with-another-long-random-value
+VAPID_PUBLIC_KEY=replace-with-a-vapid-public-key
+VAPID_PRIVATE_KEY=replace-with-a-vapid-private-key
+VAPID_SUBJECT=https://chathouz.example.workers.dev

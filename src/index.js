@@ -5,11 +5,12 @@ import { handleFriendsRoute } from "./routes/friends.js";
 import { handleMeRoute } from "./routes/me.js";
 import { handleMessagesRoute } from "./routes/messages.js";
 import { handleMiscRoute } from "./routes/misc.js";
+import { handlePushRoute } from "./routes/push.js";
 import { verifyRealtimeTicket } from "./security.js";
 
 export { RealtimeHub } from "./realtime-hub.js";
 
-const ROUTES = [handleAuthRoute, handleMeRoute, handleFriendsRoute, handleMessagesRoute, handleMiscRoute];
+const ROUTES = [handleAuthRoute, handleMeRoute, handleFriendsRoute, handleMessagesRoute, handlePushRoute, handleMiscRoute];
 
 function apiNotFound() {
   return json({ error: "Ressource introuvable." }, 404);

@@ -11,7 +11,10 @@ export default defineConfig({
         bindings: {
           TEST_MIGRATIONS: migrations,
           REALTIME_TICKET_SECRET: "test-realtime-ticket-secret",
-          MEDIA_SIGNING_SECRET: "test-media-signing-secret"
+          MEDIA_SIGNING_SECRET: "test-media-signing-secret",
+          VAPID_PUBLIC_KEY: "BKktRfZu2L8AmPFFOauskHH_w-LRuQVAMfg1pN3cS-YKlSwXYNcY2QTzA_2ZsFjVccGKNFtkEKW2EOcjFvLzxKc",
+          VAPID_PRIVATE_KEY: "0pWwYQcTyG2gT9tbRrWn2UIe1c1uPeNHxYbBYFCFsjc",
+          VAPID_SUBJECT: "mailto:test@chathouz.local"
         }
       }
     })

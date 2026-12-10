@@ -48,7 +48,8 @@ export async function deleteSession(env, userId) {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
     env.DB.prepare("DELETE FROM presence WHERE user_id = ?").bind(userId),
-    env.DB.prepare("DELETE FROM typing_state WHERE from_user = ? OR to_user = ?").bind(userId, userId)
+    env.DB.prepare("DELETE FROM typing_state WHERE from_user = ? OR to_user = ?").bind(userId, userId),
+    env.DB.prepare("DELETE FROM push_subscriptions WHERE user_id = ?").bind(userId)
   ]);
 }
 

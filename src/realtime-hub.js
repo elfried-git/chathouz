@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { clearPresence, touchPresence } from "./auth.js";
 import { getCursor, getFriendIds, isBlockedEitherWay, isFriend } from "./db.js";
 import { markConversationRead, readEvent } from "./message-service.js";
+import { sendPushToUser } from "./push.js";
 import { USER_ID_PATTERN } from "./validation.js";
 
 const ALARM_INTERVAL_MS = 60 * 1000;
@@ -68,17 +69,33 @@ export class RealtimeHub extends DurableObject {
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
-  async publish(recipientIds, event) {
+  async publish(recipientIds, event, push = null) {
     const payload = JSON.stringify(event);
-    for (const recipientId of new Set(recipientIds || [])) {
+    const ids = new Set(recipientIds || []);
+    const pushUserId = push && event && event.type === "message:new" &&
+      typeof push.userId === "string" && ids.has(push.userId) ? push.userId : null;
+    let pushNeeded = false;
+
+    for (const recipientId of ids) {
       if (typeof recipientId !== "string" || !recipientId) continue;
+      let delivered = 0;
       for (const ws of this.ctx.getWebSockets(recipientId)) {
         try {
           ws.send(payload);
+          delivered += 1;
         } catch {
           // Ignore les sockets en cours de fermeture.
         }
       }
+      if (recipientId === pushUserId && delivered === 0) pushNeeded = true;
+    }
+
+    if (pushNeeded) {
+      this.ctx.waitUntil(
+        sendPushToUser(this.env, pushUserId, push.payload).catch((error) => {
+          console.warn("Notification push impossible.", error && error.name ? error.name : "Error");
+        })
+      );
     }
   }
 

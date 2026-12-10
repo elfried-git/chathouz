@@ -4,9 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#07090b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Chathouz">
     <title>Chathouz — Messagerie privée</title>
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
-    <link rel="stylesheet" href="styles.css?v=20261209-login-prefill-2">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
+    <link rel="stylesheet" href="styles.css?v=20261210-pwa">
   </head>
   <body>
     <div class="app-splash" id="appSplash" aria-busy="true">
@@ -369,9 +376,15 @@
         </div>
 
         <div class="account-section-form">
-          <h3 class="account-section-title">Notifications</h3>
-          <p class="account-status-banner" id="notificationStatus">Recevez une alerte quand un message arrive et que l’onglet est inactif.</p>
+          <h3 class="account-section-title">Notifications push</h3>
+          <p class="account-status-banner" id="notificationStatus">Recevez une alerte même lorsque l’application est fermée.</p>
           <button class="account-secondary-button" id="enableNotificationsButton" type="button">Activer les notifications</button>
+        </div>
+
+        <div class="account-section-form">
+          <h3 class="account-section-title">Application</h3>
+          <p class="account-status-banner" id="installAppStatus">Installez Chathouz sur votre écran d’accueil pour un accès rapide.</p>
+          <button class="account-secondary-button" id="installAppButton" type="button" hidden>Installer Chathouz</button>
         </div>
 
         <div class="account-section-form">
@@ -438,6 +451,6 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=20261209-login-prefill-2"></script>
+    <script src="app.js?v=20261210-pwa"></script>
   </body>
 </html>

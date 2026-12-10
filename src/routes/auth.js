@@ -141,6 +141,7 @@ export async function handleAuthRoute(request, env, ctx, url) {
     const current = await replaceSession(env, id, tokenHash, device);
     await env.DB.batch([
       env.DB.prepare("DELETE FROM presence WHERE user_id = ?").bind(id),
+      env.DB.prepare("DELETE FROM push_subscriptions WHERE user_id = ?").bind(id),
       env.DB.prepare("UPDATE users SET pending_alert_at = NULL, pending_alert_device = NULL WHERE id = ?").bind(id)
     ]);
     revokeUserSockets(env, ctx, id, "login");
@@ -188,7 +189,8 @@ export async function handleAuthRoute(request, env, ctx, url) {
         "UPDATE users SET password_hash = ?, recovery_key_hash = ?, pending_alert_at = NULL, pending_alert_device = NULL WHERE id = ?"
       ).bind(passwordHash, recoveryKeyHash, id),
       env.DB.prepare("DELETE FROM presence WHERE user_id = ?").bind(id),
-      env.DB.prepare("DELETE FROM typing_state WHERE from_user = ? OR to_user = ?").bind(id, id)
+      env.DB.prepare("DELETE FROM typing_state WHERE from_user = ? OR to_user = ?").bind(id, id),
+      env.DB.prepare("DELETE FROM push_subscriptions WHERE user_id = ?").bind(id)
     ]);
     revokeUserSockets(env, ctx, id, "recover");
     const refreshed = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(id).first();

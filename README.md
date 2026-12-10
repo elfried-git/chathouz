@@ -1,6 +1,6 @@
 # Chathouz
 
-Messagerie web en temps réel : comptes identifiés par un code `CH-XXXXXX`, amis approuvés, messages texte, photos, notes vocales, réactions, accusés de lecture, indicateur de saisie et présence.
+Messagerie web en temps réel installable (PWA) : comptes identifiés par un code `CH-XXXXXX`, amis approuvés, messages texte, photos, notes vocales, réactions, accusés de lecture, indicateur de saisie, présence et notifications push.
 
 L'application est servie par un Worker Cloudflare unique :
 
@@ -11,6 +11,8 @@ L'application est servie par un Worker Cloudflare unique :
 - médias privés dans R2, servis par URL signée.
 
 Les messages restent accessibles par REST : le WebSocket n'est qu'une accélération. Si la connexion temps réel tombe, l'interface repasse automatiquement au polling et retente la connexion avec un backoff.
+
+L'interface est aussi une PWA : `public/sw.js` met en cache la coquille versionnée pour un démarrage instantané et un mode hors ligne minimal, et `public/manifest.webmanifest` permet l'installation sur mobile ou sur ordinateur. Les notifications push utilisent VAPID et fonctionnent application fermée ; un clic ouvre la conversation concernée (`/?chat=CH-XXXXXX`).
 
 ## Prérequis
 
@@ -35,12 +37,27 @@ Générer des secrets locaux solides :
 openssl rand -base64 48
 ```
 
-Renseigner deux valeurs différentes dans `.dev.vars` :
+Renseigner deux valeurs différentes pour les secrets HMAC, puis générer une paire VAPID dédiée aux notifications :
+
+```bash
+node --input-type=module -e "import { generateVapidKeys } from '@mmmike/web-push'; console.log(await generateVapidKeys())"
+```
 
 ```dotenv
 REALTIME_TICKET_SECRET=...
 MEDIA_SIGNING_SECRET=...
+VAPID_PUBLIC_KEY=...
+VAPID_PRIVATE_KEY=...
+VAPID_SUBJECT=https://chathouz.example.workers.dev
 ```
+
+`VAPID_SUBJECT` doit être une adresse `mailto:` ou une URL `https://`. Une paire VAPID ne peut pas être remplacée sans réabonner tous les appareils. Sans ces trois variables, l'API d'abonnement répond 503 et l'interface indique que les notifications push ne sont pas configurées.
+
+Les notifications push sont déclenchées par le Durable Object uniquement lorsqu'aucune socket du destinataire n'a reçu le message : un navigateur ouvert, même en arrière-plan, continue donc de recevoir l'événement en temps réel. Les notifications locales utilisent le même tag que le push pour éviter les doublons.
+
+Pour tester sur iPhone, l'application doit d'abord être ajoutée à l'écran d'accueil (iOS 16.4+) : Safari n'expose les notifications push qu'en mode application installée.
+
+Lors d'une modification de `public/styles.css` ou `public/app.js`, incrémenter ensemble `VERSION` dans `public/sw.js` et les paramètres `?v=` de `public/index.html`. Cette version contrôle le nom du cache et la liste précachée ; sans elle, un appareil déjà installé peut conserver les anciens fichiers.
 
 ## Importer les données existantes
 
@@ -71,9 +88,11 @@ L'import est idempotent (`INSERT OR REPLACE`). Les hashes `scrypt` de l'ancien s
 ## Tests
 
 ```bash
-npm test          # tests Workers/D1/R2/WebSocket sous Miniflare
+npm test          # tests Workers/D1/R2/WebSocket/push sous Miniflare
 npm run smoke     # deux vrais clients WebSocket contre un Worker local
 ```
+
+`test/push.test.js` couvre la clé publique, la validation des abonnements, le remplacement et la réattribution d'endpoint, la suppression à la déconnexion/reconnexion, ainsi que l'envoi et le nettoyage des abonnements expirés. L'envoi réseau est simulé : aucun message réel n'est envoyé au service push pendant les tests.
 
 Le smoke test suppose `npm run dev` déjà lancé sur `http://127.0.0.1:8787`. On peut cibler une autre URL :
 
@@ -90,7 +109,12 @@ npx wrangler d1 create chathouz
 npx wrangler r2 bucket create chathouz-media
 npx wrangler secret put REALTIME_TICKET_SECRET
 npx wrangler secret put MEDIA_SIGNING_SECRET
+npx wrangler secret put VAPID_PUBLIC_KEY
+npx wrangler secret put VAPID_PRIVATE_KEY
+npx wrangler secret put VAPID_SUBJECT
 ```
+
+Utiliser une paire VAPID différente de celle du développement local. Le sujet de production doit être l'URL réelle du Worker, par exemple `https://chathouz.<sous-domaine>.workers.dev`.
 
 La base D1 `chathouz` est déjà configurée dans `wrangler.jsonc`. Pour recréer un environnement, reporter l’identifiant D1 renvoyé par la première commande dans `database_id` :
 
@@ -128,7 +152,7 @@ Configurer dans le dépôt GitHub :
 - secret `CLOUDFLARE_API_TOKEN` : jeton avec les droits *Workers Scripts: Edit*, *D1: Edit*, *R2: Edit* et *Account Settings: Read* ;
 - secret `CLOUDFLARE_ACCOUNT_ID` : identifiant du compte Cloudflare.
 
-Les secrets runtime (`REALTIME_TICKET_SECRET`, `MEDIA_SIGNING_SECRET`) se configurent une fois avec `wrangler secret put`, pas dans GitHub Actions.
+Les secrets runtime (`REALTIME_TICKET_SECRET`, `MEDIA_SIGNING_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) se configurent une fois avec `wrangler secret put`, pas dans GitHub Actions.
 
 ## Variables et secrets
 
@@ -140,6 +164,9 @@ Les secrets runtime (`REALTIME_TICKET_SECRET`, `MEDIA_SIGNING_SECRET`) se config
 | `REALTIME` | `wrangler.jsonc` | Durable Object de diffusion |
 | `REALTIME_TICKET_SECRET` | secret | signature HMAC des tickets WebSocket |
 | `MEDIA_SIGNING_SECRET` | secret | signature HMAC des URLs R2 |
+| `VAPID_PUBLIC_KEY` | secret | clé publique VAPID exposée aux navigateurs |
+| `VAPID_PRIVATE_KEY` | secret | signature des envois push, ne jamais exposer |
+| `VAPID_SUBJECT` | secret | contact `mailto:` ou URL `https://` du propriétaire VAPID |
 
 ## Sécurité et limites connues
 

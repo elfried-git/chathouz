@@ -6,6 +6,7 @@ import {
   isFriend,
   normalizeReactions,
   nowIso,
+  publicDisplayName,
   publicMessage
 } from "../db.js";
 import { HttpError, json, readJson } from "../http.js";
@@ -30,6 +31,12 @@ function parseReactions(value) {
   } catch {
     return {};
   }
+}
+
+function pushPreview(message) {
+  if (message.type === "audio") return "Note vocale";
+  if (message.type === "image") return "Photo";
+  return String(message.content || "").replace(/\s+/g, " ").trim().slice(0, 120) || "Nouveau message";
 }
 
 async function findMessage(env, id) {
@@ -71,7 +78,7 @@ async function updateMessageWithRevision(env, id, expectedRevision, assignments,
 
 export async function handleMessagesRoute(request, env, ctx, url) {
   if (request.method === "POST" && url.pathname === "/api/messages") {
-    const { userId: senderId } = await authenticate(request, env);
+    const { userId: senderId, user: sender } = await authenticate(request, env);
     const body = await readJson(request);
     if (typeof body.to !== "string" || !USER_ID_PATTERN.test(body.to)) {
       throw new HttpError(404, "Le destinataire est introuvable.");
@@ -127,6 +134,14 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       type: "message:new",
       message,
       revision: Number(stored.revision)
+    }, {
+      userId: body.to,
+      payload: {
+        title: publicDisplayName(sender, "Nouveau message"),
+        body: pushPreview(stored),
+        url: "/?chat=" + senderId,
+        tag: "chathouz-" + senderId
+      }
     });
     return json({ message }, 201);
   }
