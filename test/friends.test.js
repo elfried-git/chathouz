@@ -87,7 +87,10 @@ describe("demandes d'amitié", () => {
     expect(unblocked.unblocked).toBe(true);
 
     const after = await api("/api/friend-requests", { user: alice });
-    expect(after.outgoing.some((request) => request.userId === bob.id)).toBe(true);
+    expect(after.outgoing.some((request) => request.userId === bob.id)).toBe(false);
+
+    const bobList = await api("/api/friend-requests", { user: bob });
+    expect(bobList.incoming.some((request) => request.userId === alice.id)).toBe(false);
   });
 
   it("retire un ami", async () => {

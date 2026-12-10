@@ -3,7 +3,6 @@
 
   const STORAGE_KEY = "chathouz-state-v1";
   const LAST_ACCOUNT_KEY = "chathouz-last-account-id";
-  const SCREEN_PRIVACY_KEY = "chathouz-screen-privacy";
   const COLORS = ["#8062dc", "#de7c89", "#4ea8a0", "#d6964e", "#6189d6", "#b96fb4", "#64a77c"];
   const EMOJI_GROUPS = [
     { id: "smileys", icon: "😀", name: "Smileys", items: ["😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","🫠","😉","😊","😇","🥰","😍","🤩","😘","😗","☺️","😚","😙","🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🫢","🫣","🤫","🤔","🫡","🤐","🤨","😐","😑","😶","🫥","😶‍🌫️","😏","😒","🙄","😬","😮‍💨","🤥","😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","😵‍💫","🤯","🤠","🥳","🥸","😎","🤓","🧐","😕","🫤","😟","🙁","☹️","😮","😯","😲","😳","🥺","🥹","😦","😧","😨","😰","😥","😢","😭","😱","😖","😣","😞","😓","😩","😫","🥱","😤","😡","😠","🤬","😈","👿","💀","☠️","💩","🤡","👹","👺","👻","👽","👾","🤖","😺","😸","😹","😻","😼","😽","🙀","😿","😾"] },
@@ -347,6 +346,8 @@
   let pushError = "";
   let pushBusy = false;
   let pushSubscription = null;
+  let pushInitPromise = null;
+  let lastPushRecoveryAt = 0;
   let vapidPublicKey = null;
   let swRegistration = null;
   let deferredInstallPrompt = null;
@@ -369,7 +370,7 @@
       suggestions: [],
       selectedId: null,
       notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1",
-      screenPrivacyEnabled: localStorage.getItem(SCREEN_PRIVACY_KEY) === "1"
+      screenPrivacyEnabled: false
     };
   }
 
@@ -425,7 +426,7 @@
           suggestions: [],
           selectedId: typeof saved.selectedId === "string" ? saved.selectedId : null,
           notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1",
-          screenPrivacyEnabled: localStorage.getItem(SCREEN_PRIVACY_KEY) === "1"
+          screenPrivacyEnabled: false
         };
       }
     } catch (error) {
@@ -632,6 +633,53 @@
   }
 
   let nativeGetDisplayMedia = null;
+  let nativeScreenProtectionState = null;
+  let nativeScreenshotListenerBound = false;
+
+  function getNativeScreenProtectionPlugin() {
+    const plugins = window.Capacitor && window.Capacitor.Plugins;
+    const plugin = plugins && plugins.ScreenProtection;
+    return plugin && typeof plugin.setProtected === "function" ? plugin : null;
+  }
+
+  function isNativeScreenProtectionAvailable() {
+    return Boolean(getNativeScreenProtectionPlugin());
+  }
+
+  function syncNativeScreenProtection(enabled) {
+    const plugin = getNativeScreenProtectionPlugin();
+    if (!plugin || nativeScreenProtectionState === enabled) return;
+    nativeScreenProtectionState = Boolean(enabled);
+    Promise.resolve(plugin.setProtected({ enabled: Boolean(enabled) })).catch((error) => {
+      nativeScreenProtectionState = null;
+      console.warn("Impossible d’appliquer la protection native de l’écran.", error);
+    });
+  }
+
+  function bindNativeScreenshotDetection() {
+    const plugin = getNativeScreenProtectionPlugin();
+    if (!plugin || nativeScreenshotListenerBound || typeof plugin.addListener !== "function") return;
+    try {
+      const listener = plugin.addListener("screenshotTaken", () => {
+        if (!screenProtectionActive()) return;
+        showPrivacyShield();
+        setTimeout(() => {
+          if (!document.hidden && document.hasFocus()) hidePrivacyShield();
+        }, 1800);
+      });
+      if (listener && typeof listener.catch === "function") {
+        listener.catch(() => { nativeScreenshotListenerBound = false; });
+      }
+      nativeScreenshotListenerBound = true;
+    } catch (error) {
+      console.warn("Impossible de surveiller les captures d’écran natives.", error);
+    }
+  }
+
+  function screenProtectionActive() {
+    const contact = currentContact();
+    return state.screenPrivacyEnabled === true || Boolean(contact && contact.screenProtection === true);
+  }
 
   function blockPageScreenCapture(enabled) {
     const mediaDevices = navigator.mediaDevices;
@@ -653,7 +701,7 @@
   }
 
   function showPrivacyShield() {
-    if (!state.screenPrivacyEnabled) return;
+    if (!screenProtectionActive()) return;
     document.documentElement.classList.add("privacy-active");
     if (!privacyShield) return;
     try {
@@ -674,7 +722,7 @@
   }
 
   function syncPrivacyShield() {
-    if (!state.screenPrivacyEnabled) {
+    if (!screenProtectionActive()) {
       hidePrivacyShield();
       return;
     }
@@ -684,26 +732,49 @@
 
   function applyScreenPrivacy() {
     const enabled = state.screenPrivacyEnabled === true;
+    const active = screenProtectionActive();
+    const native = isNativeScreenProtectionAvailable();
     document.body.classList.toggle("privacy-protection", enabled);
+    document.body.classList.toggle("conversation-protection", active);
     if (screenPrivacyToggle) screenPrivacyToggle.checked = enabled;
     if (screenPrivacyStatus) {
-      screenPrivacyStatus.textContent = enabled
-        ? "Activé · L’aperçu multitâche est masqué. Une capture native reste contrôlée par le système."
-        : "Désactivé · Activez la protection pour masquer l’application en arrière-plan.";
+      if (enabled) {
+        screenPrivacyStatus.textContent = native
+          ? "Activé · Les captures de l’application et l’aperçu multitâche sont bloqués."
+          : "Activé · L’aperçu multitâche est masqué. Dans l’application mobile, les captures sont bloquées.";
+      } else if (active) {
+        screenPrivacyStatus.textContent = "Protection active dans cette conversation · Votre contact l’a activée.";
+      } else {
+        screenPrivacyStatus.textContent = "Désactivé · Activez la protection pour sécuriser vos conversations.";
+      }
     }
-    blockPageScreenCapture(enabled);
+    blockPageScreenCapture(active);
+    syncNativeScreenProtection(active);
+    bindNativeScreenshotDetection();
     syncPrivacyShield();
   }
 
   function setScreenPrivacyPreference(enabled) {
-    state.screenPrivacyEnabled = Boolean(enabled);
-    try {
-      localStorage.setItem(SCREEN_PRIVACY_KEY, enabled ? "1" : "0");
-    } catch (error) {
-      console.warn("Impossible d’enregistrer la préférence de confidentialité.", error);
-    }
+    const next = Boolean(enabled);
+    const previous = state.screenPrivacyEnabled === true;
+    state.screenPrivacyEnabled = next;
     applyScreenPrivacy();
-    showToast(enabled ? "Protection de l’écran activée." : "Protection de l’écran désactivée.");
+    showToast(next ? "Protection de l’écran activée." : "Protection de l’écran désactivée.");
+    if (!state.id || !ready || next === previous) return Promise.resolve();
+    return api("/me/privacy", {
+      method: "PATCH",
+      body: JSON.stringify({ screenProtection: next })
+    }).catch((error) => {
+      state.screenPrivacyEnabled = previous;
+      applyScreenPrivacy();
+      console.error("Impossible d’enregistrer la protection de l’écran.", error);
+      showToast("Impossible d’enregistrer la protection de l’écran.");
+    });
+  }
+
+  function adoptScreenPrivacyPreference(enabled) {
+    state.screenPrivacyEnabled = enabled === true;
+    applyScreenPrivacy();
   }
 
   function withTimeout(promise, ms, message) {
@@ -761,6 +832,21 @@
       body: JSON.stringify({ endpoint: data.endpoint, keys: data.keys }),
       timeoutMs: 8000
     });
+  }
+
+  async function createPushSubscription(registration, key) {
+    let subscription = await registration.pushManager.getSubscription();
+    if (subscription && !subscriptionMatchesKey(subscription, key)) {
+      await subscription.unsubscribe().catch(() => {});
+      subscription = null;
+    }
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(key)
+      });
+    }
+    return subscription;
   }
 
   function totalUnreadCount() {
@@ -865,17 +951,7 @@
     try {
       const registration = await getServiceWorkerRegistration();
       const key = await fetchVapidPublicKey(true);
-      let subscription = await registration.pushManager.getSubscription();
-      if (subscription && !subscriptionMatchesKey(subscription, key)) {
-        await subscription.unsubscribe().catch(() => {});
-        subscription = null;
-      }
-      if (!subscription) {
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(key)
-        });
-      }
+      const subscription = await createPushSubscription(registration, key);
       await uploadPushSubscription(subscription);
       pushSubscription = subscription;
       pushStatus = "synced";
@@ -925,7 +1001,7 @@
     }
   }
 
-  async function initPush() {
+  async function initPushInternal() {
     updateNotificationUi();
     if (!state.id || !pushSupported() || pushNeedsInstall() || notificationPermission() === "denied") return;
     try {
@@ -935,7 +1011,6 @@
       return;
     }
     if (notificationPermission() !== "granted") {
-      if (state.notificationsEnabled) setNotificationsPreference(false);
       pushStatus = "idle";
       updateNotificationUi();
       return;
@@ -946,13 +1021,14 @@
       if (subscription && !subscriptionMatchesKey(subscription, vapidPublicKey)) {
         await subscription.unsubscribe().catch(() => {});
         subscription = null;
-        if (state.notificationsEnabled) setNotificationsPreference(false);
       }
       if (!subscription) {
-        pushSubscription = null;
-        pushStatus = "idle";
-        if (state.notificationsEnabled) setNotificationsPreference(false);
-        return;
+        if (!state.notificationsEnabled) {
+          pushSubscription = null;
+          pushStatus = "idle";
+          return;
+        }
+        subscription = await createPushSubscription(registration, vapidPublicKey);
       }
       pushSubscription = subscription;
       await uploadPushSubscription(subscription);
@@ -961,15 +1037,28 @@
       setNotificationsPreference(true);
     } catch (error) {
       console.warn("Synchronisation des notifications push impossible.", error);
-      if (pushSubscription) {
-        pushStatus = "error";
-        pushError = "Impossible de synchroniser les notifications push.";
-      } else {
-        pushStatus = "idle";
-      }
+      pushStatus = "error";
+      pushError = "Impossible de synchroniser les notifications push.";
     } finally {
       updateNotificationUi();
     }
+  }
+
+  function initPush() {
+    if (pushInitPromise) return pushInitPromise;
+    pushInitPromise = initPushInternal().finally(() => {
+      pushInitPromise = null;
+    });
+    return pushInitPromise;
+  }
+
+  function maybeRecoverPush() {
+    if (!ready || !state.notificationsEnabled) return;
+    if (notificationPermission() !== "granted" || pushNeedsInstall() || !pushSupported()) return;
+    const now = Date.now();
+    if (now - lastPushRecoveryAt < 60000) return;
+    lastPushRecoveryAt = now;
+    initPush().catch(() => {});
   }
 
   function maybeNotifyIncomingMessage(contact, message) {
@@ -2515,6 +2604,7 @@
     if (!selectedExists) {
       shell.classList.remove("mobile-chat");
       renderedContactId = null;
+      applyScreenPrivacy();
       return;
     }
     shell.classList.add("mobile-chat");
@@ -2528,6 +2618,7 @@
     chatPresence.classList.toggle("online", contact.isOnline || Boolean(contact.isTyping));
     chatPresence.classList.toggle("typing", Boolean(contact.isTyping));
     renderMessages(contact);
+    applyScreenPrivacy();
   }
 
   async function selectContact(id) {
@@ -2560,6 +2651,9 @@
     if (!Number.isSafeInteger(response.cursor)) {
       throw new Error("Le serveur a renvoyé un curseur de synchronisation invalide.");
     }
+    const protectionChanged = (contact.screenProtection === true) !== (response.screenProtection === true);
+    contact.screenProtection = response.screenProtection === true;
+    if (protectionChanged && state.selectedId === id) applyScreenPrivacy();
     let updated = false;
     let receivedMessage = false;
     if (initialSync) {
@@ -2724,9 +2818,6 @@
       const previous = oldContacts.get(friend.id);
       return previous && friend.unreadCount > (previous.unreadCount || 0);
     });
-    const removedContacts = state.contacts.filter((contact) =>
-      !response.friends.some((friend) => friend.id === contact.id)
-    ).length;
     const nextContacts = response.friends.map((friend) => {
       const oldContact = oldContacts.get(friend.id);
       return {
@@ -2737,6 +2828,7 @@
         unreadCount: friend.id === state.selectedId ? 0 : (friend.unreadCount || 0),
         isOnline: friend.isOnline === true,
         isTyping: oldContact ? Boolean(oldContact.isTyping) : false,
+        screenProtection: friend.screenProtection === true,
         avatarVersion: friend.avatarVersion || null,
         avatar: oldContact && oldContact.avatarVersion === (friend.avatarVersion || null)
           ? oldContact.avatar
@@ -2750,8 +2842,8 @@
       };
     });
     const changed =
-      JSON.stringify(state.contacts.map((contact) => [contact.id, contact.name, contact.unreadCount || 0, Boolean(contact.isOnline), contact.avatarVersion || null]).sort()) !==
-        JSON.stringify(nextContacts.map((contact) => [contact.id, contact.name, contact.unreadCount, contact.isOnline, contact.avatarVersion]).sort()) ||
+      JSON.stringify(state.contacts.map((contact) => [contact.id, contact.name, contact.unreadCount || 0, Boolean(contact.isOnline), Boolean(contact.screenProtection), contact.avatarVersion || null]).sort()) !==
+        JSON.stringify(nextContacts.map((contact) => [contact.id, contact.name, contact.unreadCount, contact.isOnline, Boolean(contact.screenProtection), contact.avatarVersion]).sort()) ||
       JSON.stringify(state.incomingRequests.map((request) => [request.id, request.status, request.name]).sort()) !==
         JSON.stringify(response.incoming.map((request) => [request.id, request.status, request.name]).sort()) ||
       JSON.stringify(state.outgoingRequests.map((request) => [request.id, request.status, request.name]).sort()) !==
@@ -2776,12 +2868,6 @@
     if (changed) {
       persist();
       render();
-    }
-
-    if (removedContacts) {
-      showToast(removedContacts === 1
-        ? "Un ancien contact a été retiré : il faut une demande acceptée pour être amis."
-        : "Des anciens contacts ont été retirés : une demande acceptée est nécessaire pour être amis.");
     }
 
     if (notify) {
@@ -3255,7 +3341,8 @@
         hasPassword: account.hasPassword === true,
         hasRecoveryKey: account.hasRecoveryKey === true,
         activeDevice: account.activeDevice || null,
-        sessionCreatedAt: account.sessionCreatedAt || null
+        sessionCreatedAt: account.sessionCreatedAt || null,
+        screenPrivacyEnabled: account.screenProtection === true
       };
       persist();
       if (account.replacedInactiveSession) {
@@ -3315,7 +3402,8 @@
         avatar: account.avatar || null,
         hasPassword: true,
         hasRecoveryKey: true,
-        activeDevice: account.activeDevice || null
+        activeDevice: account.activeDevice || null,
+        screenPrivacyEnabled: account.screenProtection === true
       };
       persist();
       showAccountCreatedBackup(account.id, account.recoveryKey);
@@ -3420,7 +3508,6 @@
       await api("/blocks/" + encodeURIComponent(userId), { method: "DELETE" });
       blockedUsers = blockedUsers.filter((entry) => entry.id !== userId);
       renderBlockedUsers();
-      showToast("Utilisateur débloqué.");
       syncFriendRequests(false).catch(() => {});
     } catch (error) {
       console.error("Impossible de débloquer cet utilisateur.", error);
@@ -3570,7 +3657,6 @@
       if (state.selectedId === contact.id) state.selectedId = null;
       persist();
       render();
-      showToast(contact.name + " a été retiré de vos amis.");
       syncFriendRequests(false).catch(() => {});
     } catch (error) {
       console.error("Impossible de supprimer cet ami.", error);
@@ -3590,7 +3676,6 @@
       if (state.selectedId === userId) state.selectedId = null;
       persist();
       render();
-      showToast((name || "Ce contact") + " a été bloqué.");
       syncFriendRequests(false).catch(() => {});
     } catch (error) {
       console.error("Impossible de bloquer cet utilisateur.", error);
@@ -3755,6 +3840,7 @@
     scheduleBackgroundSync(0);
     scheduleTypingStatusPoll(0);
     connectRealtime();
+    maybeRecoverPush();
   }
 
   function startBackgroundSync() {
@@ -3809,6 +3895,7 @@
           state.activeDevice = account.activeDevice || null;
           state.sessionCreatedAt = account.sessionCreatedAt || null;
           state.lastBlockedAttempt = account.lastBlockedAttempt || null;
+          adoptScreenPrivacyPreference(account.screenProtection === true);
           needsOnboarding = account.needsOnboarding === true;
           updateSplash(58, "Session vérifiée…");
         } catch (error) {
@@ -4812,7 +4899,7 @@
   window.addEventListener("blur", syncPrivacyShield);
   window.addEventListener("focus", syncPrivacyShield);
   window.addEventListener("pagehide", () => {
-    if (state.screenPrivacyEnabled) showPrivacyShield();
+    if (screenProtectionActive()) showPrivacyShield();
     discardVoiceRecording();
   });
 

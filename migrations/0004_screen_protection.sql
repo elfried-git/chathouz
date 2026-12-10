@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN screen_protection INTEGER NOT NULL DEFAULT 0;

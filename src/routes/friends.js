@@ -3,7 +3,6 @@ import { authenticate, presenceIsOnline } from "../auth.js";
 import {
   getRelationship,
   getUnreadCounts,
-  isBlockedEitherWay,
   nowIso,
   pairFor,
   publicDisplayName,
@@ -58,7 +57,8 @@ export async function handleFriendsRoute(request, env, ctx, url) {
         name: publicDisplayName(user, "Contact " + friendId.slice(-4)),
         unreadCount: unreadCounts.get(friendId) || 0,
         isOnline: presenceIsOnline(presenceMap.get(friendId) || 0),
-        avatarVersion: (user && user.avatar_version) || null
+        avatarVersion: (user && user.avatar_version) || null,
+        screenProtection: Boolean(user && user.screen_protection === 1)
       };
     });
 
@@ -217,16 +217,7 @@ export async function handleFriendsRoute(request, env, ctx, url) {
       .run();
     const unblocked = Number(result.meta && result.meta.changes) > 0;
     if (unblocked) {
-      const targetUser = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(target).first();
-      if (targetUser && !await getRelationship(env.DB, userId, target) && !await isBlockedEitherWay(env.DB, userId, target)) {
-        const pair = pairFor(userId, target);
-        const now = nowIso();
-        await env.DB.prepare(
-          "INSERT OR IGNORE INTO friend_requests (id, from_user, to_user, pair_low, pair_high, status, created_at, updated_at) " +
-          "VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)"
-        ).bind(randomUUID(), userId, target, pair.low, pair.high, now, now).run();
-      }
-      await notifyFriends(env, ctx, [userId, target], "unblock");
+      await notifyFriends(env, ctx, [userId], "unblock");
     }
     return json({ ok: true, unblocked });
   }

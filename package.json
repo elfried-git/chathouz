@@ -13,18 +13,25 @@
     "db:migrate:local": "wrangler d1 migrations apply chathouz --local",
     "db:migrate:remote": "wrangler d1 migrations apply chathouz --remote",
     "import:legacy": "node scripts/import-legacy.mjs",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "native:copy": "cap copy",
+    "native:android": "cap open android",
+    "native:ios": "cap open ios"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
     "@cloudflare/vitest-plugin": "^1.11.1",
     "vitest": "^4.1.0",
     "wrangler": "^4.172.1",
     "ws": "^8.23.1"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/ios": "^9.1.1",
     "@mmmike/web-push": "^1.5.0"
   }
 }

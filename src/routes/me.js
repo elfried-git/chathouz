@@ -33,8 +33,29 @@ export async function handleMeRoute(request, env, ctx, url) {
       hasRecoveryKey: Boolean(user.recovery_key_hash),
       activeDevice: user.session_device || null,
       sessionCreatedAt: user.session_created_at || user.created_at || null,
-      lastBlockedAttempt: lastBlockedAttempt(user)
+      lastBlockedAttempt: lastBlockedAttempt(user),
+      screenProtection: user.screen_protection === 1
     });
+  }
+
+  if (request.method === "PATCH" && url.pathname === "/api/me/privacy") {
+    const { userId, user } = await authenticate(request, env);
+    const body = await readJson(request);
+    if (Object.keys(body).length !== 1 || typeof body.screenProtection !== "boolean") {
+      throw new HttpError(400, "Indiquez un réglage de protection de l’écran valide.");
+    }
+    const enabled = body.screenProtection ? 1 : 0;
+    if ((user.screen_protection === 1) !== (enabled === 1)) {
+      await env.DB.prepare("UPDATE users SET screen_protection = ? WHERE id = ?")
+        .bind(enabled, userId)
+        .run();
+      const friends = await friendIdsFor(env.DB, userId);
+      publishEvent(env, ctx, [userId, ...friends], {
+        type: "friends:changed",
+        reason: "privacy"
+      });
+    }
+    return json({ screenProtection: body.screenProtection });
   }
 
   if (request.method === "PATCH" && url.pathname === "/api/me") {

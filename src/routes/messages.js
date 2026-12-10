@@ -260,10 +260,10 @@ export async function handleMessagesRoute(request, env, ctx, url) {
   }
 
   if (request.method === "GET" && url.pathname === "/api/messages") {
-    const { userId } = await authenticate(request, env);
+    const { userId, user } = await authenticate(request, env);
     const contactId = url.searchParams.get("with");
     if (!contactId) throw new HttpError(404, "Le contact est introuvable.");
-    const contact = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(contactId).first();
+    const contact = await env.DB.prepare("SELECT id, screen_protection FROM users WHERE id = ?").bind(contactId).first();
     if (!contact) throw new HttpError(404, "Le contact est introuvable.");
     if (!await isFriend(env.DB, userId, contactId)) {
       throw new HttpError(403, "Vous devez être amis pour consulter cette conversation.");
@@ -304,7 +304,11 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       row.deleted_at ? { id: row.id, deleted: true } : publicMessage(env, row)
     );
     const cursor = await getCursor(env.DB);
-    return json({ messages, cursor });
+    return json({
+      messages,
+      cursor,
+      screenProtection: user.screen_protection === 1 || contact.screen_protection === 1
+    });
   }
 
   return null;

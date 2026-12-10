@@ -1987,6 +1987,7 @@ svg {
   gap: 10px;
   min-height: 0;
   padding: 26px var(--gutter) 20px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   background-color: var(--panel);
@@ -4664,6 +4665,21 @@ html.privacy-active .app-shell {
 
   .welcome-screen h1 {
     font-size: 34px;
+  }
+}
+
+@media (max-width: 560px) {
+  body,
+  body * {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+  }
+
+  body::-webkit-scrollbar,
+  body *::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
   }
 }
 

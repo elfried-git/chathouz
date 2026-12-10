@@ -41,6 +41,7 @@ async function sessionResponse(env, user, token, extra = {}) {
     hasRecoveryKey: Boolean(user.recovery_key_hash),
     activeDevice: extra.activeDevice || null,
     sessionCreatedAt: extra.sessionCreatedAt || user.created_at || null,
+    screenProtection: user.screen_protection === 1,
     ...extra
   };
 }
