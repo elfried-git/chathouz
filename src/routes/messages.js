@@ -140,7 +140,7 @@ export async function handleMessagesRoute(request, env, ctx, url) {
         title: publicDisplayName(sender, "Nouveau message"),
         body: pushPreview(stored),
         url: "/?chat=" + senderId,
-        tag: "chathouz-" + senderId
+        tag: "chathouz-" + senderId + "-" + stored.id
       }
     });
     return json({ message }, 201);

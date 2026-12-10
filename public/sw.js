@@ -1,4 +1,4 @@
-const VERSION = "20261210-pwa";
+const VERSION = "20261210-pwa2";
 const CACHE_NAME = "chathouz-shell-" + VERSION;
 const SHELL_URL = "/";
 const PRECACHE = [
@@ -11,7 +11,8 @@ const PRECACHE = [
   "/icons/icon-512.png",
   "/icons/icon-512-maskable.png",
   "/icons/apple-touch-icon-180.png",
-  "/icons/badge-96.png"
+  "/icons/badge-96.png",
+  "/sounds/notification.wav"
 ];
 const BYPASS_PREFIXES = ["/api/", "/media/", "/ws"];
 const CHAT_ID_PATTERN = /^CH-[A-Z0-9]{6}$/;
@@ -127,6 +128,8 @@ self.addEventListener("push", (event) => {
       body: body || "Nouveau message",
       tag,
       renotify: true,
+      silent: false,
+      vibrate: [180, 80, 180],
       icon: "/icons/icon-192.png",
       badge: "/icons/badge-96.png",
       lang: "fr",

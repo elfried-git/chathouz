@@ -274,6 +274,13 @@
   const NOTIFICATIONS_PREF_KEY = "chathouz-notifications-enabled";
   const PUSH_ICON = "/icons/icon-192.png";
   const PUSH_BADGE = "/icons/badge-96.png";
+  const MESSAGE_SOUND_URL = "/sounds/notification.wav";
+  const messageSoundPlayer = typeof window.Audio === "function" ? new Audio(MESSAGE_SOUND_URL) : null;
+  if (messageSoundPlayer) {
+    messageSoundPlayer.preload = "auto";
+    messageSoundPlayer.volume = 1;
+  }
+  let messageSoundUnlocked = false;
   let pushStatus = "idle";
   let pushError = "";
   let pushBusy = false;
@@ -429,29 +436,98 @@
 
   function unlockMessageSound() {
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextConstructor) return;
-    if (!messageAudioContext) messageAudioContext = new AudioContextConstructor();
-    if (messageAudioContext.state === "suspended") {
-      messageAudioContext.resume().catch((error) => {
-        console.warn("Impossible d’activer le son des messages.", error);
-      });
+    if (AudioContextConstructor) {
+      if (!messageAudioContext || messageAudioContext.state === "closed") {
+        messageAudioContext = new AudioContextConstructor();
+      }
+      if (messageAudioContext.state === "suspended") {
+        messageAudioContext.resume().catch((error) => {
+          console.warn("Impossible d’activer le son des messages.", error);
+        });
+      }
+    }
+    if (!messageSoundPlayer || messageSoundUnlocked) return;
+    const volume = messageSoundPlayer.volume;
+    messageSoundPlayer.volume = 0;
+    let restoreTimer = null;
+    const restoreVolume = () => {
+      if (restoreTimer) clearTimeout(restoreTimer);
+      restoreTimer = null;
+      messageSoundPlayer.volume = volume;
+    };
+    try {
+      const playback = messageSoundPlayer.play();
+      if (!playback || typeof playback.then !== "function") {
+        restoreVolume();
+        return;
+      }
+      restoreTimer = setTimeout(restoreVolume, 1000);
+      playback
+        .then(() => {
+          messageSoundPlayer.pause();
+          if (messageSoundPlayer.readyState > 0) messageSoundPlayer.currentTime = 0;
+          restoreVolume();
+          messageSoundUnlocked = true;
+        })
+        .catch(restoreVolume);
+    } catch {
+      restoreVolume();
+    }
+  }
+
+  function playMessageSoundFile() {
+    if (!messageSoundPlayer) return false;
+    try {
+      if (messageSoundPlayer.readyState > 0) messageSoundPlayer.currentTime = 0;
+      const playback = messageSoundPlayer.play();
+      if (playback && typeof playback.catch === "function") {
+        playback.catch((error) => {
+          console.warn("Lecture de la sonnerie impossible.", error);
+        });
+      }
+      return true;
+    } catch (error) {
+      console.warn("Lecture de la sonnerie impossible.", error);
+      return false;
     }
   }
 
   function playMessageSound() {
-    if (!messageAudioContext || messageAudioContext.state !== "running") return;
-    const oscillator = messageAudioContext.createOscillator();
-    const gain = messageAudioContext.createGain();
-    const startTime = messageAudioContext.currentTime;
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(880, startTime);
-    gain.gain.setValueAtTime(0.0001, startTime);
-    gain.gain.exponentialRampToValueAtTime(0.9, startTime + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.18);
-    oscillator.connect(gain);
-    gain.connect(messageAudioContext.destination);
-    oscillator.start(startTime);
-    oscillator.stop(startTime + 0.18);
+    if (typeof navigator.vibrate === "function") {
+      try {
+        navigator.vibrate([140, 70, 140]);
+      } catch {
+        // La vibration n’est pas disponible sur tous les appareils.
+      }
+    }
+    const playWithContext = () => {
+      if (!messageAudioContext || messageAudioContext.state !== "running") return false;
+      const oscillator = messageAudioContext.createOscillator();
+      const gain = messageAudioContext.createGain();
+      const startTime = messageAudioContext.currentTime;
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(880, startTime);
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.85, startTime + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.32);
+      oscillator.connect(gain);
+      gain.connect(messageAudioContext.destination);
+      oscillator.start(startTime);
+      oscillator.stop(startTime + 0.32);
+      return true;
+    };
+    if (playWithContext()) return;
+    if (messageAudioContext && messageAudioContext.state === "suspended") {
+      messageAudioContext.resume()
+        .then(() => {
+          if (!playWithContext()) playMessageSoundFile();
+        })
+        .catch(() => {
+          playMessageSoundFile();
+        });
+      return;
+    }
+    playMessageSoundFile();
   }
 
   function notificationsSupported() {
@@ -747,8 +823,10 @@
     const body = messagePreviewText(message);
     const notificationOptions = {
       body,
-      tag: "chathouz-" + contact.id,
+      tag: "chathouz-" + contact.id + "-" + message.id,
       renotify: true,
+      silent: false,
+      vibrate: [180, 80, 180],
       icon: PUSH_ICON,
       badge: PUSH_BADGE,
       data: { url: "/?chat=" + contact.id, chatId: contact.id }
@@ -768,6 +846,8 @@
           body,
           tag: notificationOptions.tag,
           renotify: true,
+          silent: false,
+          vibrate: notificationOptions.vibrate,
           icon: PUSH_ICON
         });
         notification.onclick = () => {
@@ -3472,6 +3552,7 @@
 
   function resumeForegroundWork() {
     if (!ready || document.hidden) return;
+    unlockMessageSound();
     const now = Date.now();
     if (now - lastForegroundResumeAt < 800) return;
     lastForegroundResumeAt = now;
@@ -4241,8 +4322,8 @@
     if (voiceRecording) stopRecording();
     else startRecording();
   });
-  document.addEventListener("pointerdown", unlockMessageSound, { once: true });
-  document.addEventListener("keydown", unlockMessageSound, { once: true });
+  document.addEventListener("pointerdown", unlockMessageSound);
+  document.addEventListener("keydown", unlockMessageSound);
 
   render();
   window.addEventListener("focus", resumeForegroundWork);
