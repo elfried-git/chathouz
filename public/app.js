@@ -1,6 +1,9 @@
 (function () {
   "use strict";
 
+  const platformName = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
+  if (/windows/i.test(platformName)) document.documentElement.classList.add("flag-emoji-polyfill");
+
   const STORAGE_KEY = "chathouz-state-v1";
   const LAST_ACCOUNT_KEY = "chathouz-last-account-id";
   const COLORS = ["#8062dc", "#de7c89", "#4ea8a0", "#d6964e", "#6189d6", "#b96fb4", "#64a77c"];
@@ -149,6 +152,15 @@
   const messageInput = document.getElementById("messageInput");
   const photoInput = document.getElementById("photoInput");
   const emojiPicker = document.getElementById("emojiPicker");
+  const reactionPicker = document.getElementById("reactionPicker");
+  const reactionPickerCard = document.getElementById("reactionPickerCard");
+  const reactionPickerTitle = document.getElementById("reactionPickerTitle");
+  const reactionPickerClose = document.getElementById("reactionPickerClose");
+  const reactionQuick = document.getElementById("reactionQuick");
+  const reactionSearch = document.getElementById("reactionSearch");
+  const reactionTabs = document.getElementById("reactionTabs");
+  const reactionPanels = document.getElementById("reactionPanels");
+  const chatPrivacyPill = document.getElementById("chatPrivacyPill");
   const voiceButton = document.getElementById("voiceButton");
   const recordingHint = document.getElementById("recordingHint");
   const connectionStatus = document.getElementById("connectionStatus");
@@ -301,6 +313,11 @@
   let messageExpiryTimer = null;
   let pendingFriendRemoval = null;
   let editingMessageId = null;
+  let reactionPickerMessageId = null;
+  let reactionPickerAnchor = null;
+  let reactionPickerPreviousFocus = null;
+  let reactionPickerActiveGroup = "recent";
+  let privacyShieldTimer = null;
   let renderedContactId = null;
   let voiceAudioPlayer = null;
   let voicePlayingMessageId = null;
@@ -332,6 +349,123 @@
   let friendsRefreshTimer = null;
   const typingExpiryTimers = new Map();
   const QUICK_REACTIONS = ["❤️","😂","😮","😢","👍","🔥"];
+  const REACTION_RECENT_KEY = "chathouz-recent-reactions";
+  const MAX_RECENT_REACTIONS = 24;
+  const COUNTRY_CODES = (
+    "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ " +
+    "BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ " +
+    "CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ " +
+    "DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR " +
+    "GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY " +
+    "HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP " +
+    "KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY " +
+    "MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ " +
+    "NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY " +
+    "QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ " +
+    "TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ " +
+    "VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW EU UN XK"
+  ).split(" ");
+
+  let regionDisplayNames = null;
+  try {
+    regionDisplayNames = new Intl.DisplayNames(["fr"], { type: "region" });
+  } catch {
+    regionDisplayNames = null;
+  }
+
+  function flagForCode(code) {
+    return Array.from(code)
+      .map((letter) => String.fromCodePoint(0x1f1e6 + letter.charCodeAt(0) - 65))
+      .join("");
+  }
+
+  function countryNameForCode(code) {
+    try {
+      return regionDisplayNames ? regionDisplayNames.of(code) || code : code;
+    } catch {
+      return code;
+    }
+  }
+
+  function normalizeEmojiQuery(value) {
+    return String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  const COUNTRY_FLAGS = COUNTRY_CODES
+    .map((code) => ({
+      code,
+      emoji: flagForCode(code),
+      name: countryNameForCode(code),
+      search: normalizeEmojiQuery(code + " " + countryNameForCode(code))
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name, "fr"));
+
+  const flagsGroup = EMOJI_GROUPS.find((group) => group.id === "flags");
+  if (flagsGroup) {
+    flagsGroup.name = "Pays";
+    flagsGroup.items = COUNTRY_FLAGS.map((country) => country.emoji);
+  }
+
+  const EMOJI_SEARCH_KEYWORDS = {
+    coeur:"❤️",heart:"❤️",love:"❤️",amour:"❤️",bisou:"😘",kiss:"😘",
+    triste:"😢",sad:"😢",pleure:"😭",cry:"😭",rire:"😂",lol:"😂",mdr:"😂",laugh:"😂",
+    colere:"😡",angry:"😡",fete:"🎉",party:"🎉",feu:"🔥",fire:"🔥",ok:"👌",top:"👍",
+    bravo:"👏",merci:"🙏",priere:"🙏",chat:"🐱",cat:"🐱",chien:"🐶",dog:"🐶",
+    pizza:"🍕",cafe:"☕",biere:"🍺",voiture:"🚗",car:"🚗",avion:"✈️",musique:"🎵",
+    music:"🎵",sport:"⚽",football:"⚽",drapeau:"🏁",flag:"🏁",soleil:"☀️",pluie:"🌧️",
+    lune:"🌙",etoile:"⭐",argent:"💰",cadeau:"🎁",coeurbrise:"💔",attention:"⚠️"
+  };
+
+  function searchEmojiChoices(query, limit = 240) {
+    const normalized = normalizeEmojiQuery(query);
+    if (!normalized) return [];
+    const matches = [];
+    const add = (emoji) => {
+      if (emoji && !matches.includes(emoji)) matches.push(emoji);
+    };
+    const wantsFlag = ["drapeau", "drapeaux", "flag", "flags", "pays", "country", "countries"].some(
+      (term) => normalized.includes(term)
+    );
+    if (wantsFlag) {
+      for (const country of COUNTRY_FLAGS) add(country.emoji);
+    }
+    for (const country of COUNTRY_FLAGS) {
+      if (country.search.includes(normalized) || normalized.includes(country.search)) add(country.emoji);
+    }
+    for (const [keyword, emoji] of Object.entries(EMOJI_SEARCH_KEYWORDS)) {
+      if (keyword.includes(normalized) || normalized.includes(keyword)) add(emoji);
+    }
+    for (const group of EMOJI_GROUPS) {
+      for (const emoji of group.items) {
+        if (emoji.includes(query.trim())) add(emoji);
+      }
+    }
+    return matches.slice(0, limit);
+  }
+
+  function loadRecentReactions() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(REACTION_RECENT_KEY) || "[]");
+      return Array.isArray(saved) ? saved.filter((emoji) => typeof emoji === "string").slice(0, MAX_RECENT_REACTIONS) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function rememberRecentReaction(emoji) {
+    if (typeof emoji !== "string" || !emoji) return;
+    const next = [emoji, ...loadRecentReactions().filter((entry) => entry !== emoji)].slice(0, MAX_RECENT_REACTIONS);
+    try {
+      localStorage.setItem(REACTION_RECENT_KEY, JSON.stringify(next));
+    } catch {
+      // La liste des réactions récentes reste utilisable pour la session.
+    }
+  }
+
   const NOTIFICATIONS_PREF_KEY = "chathouz-notifications-enabled";
   const PUSH_ICON = "/icons/icon-192.png";
   const PUSH_BADGE = "/icons/badge-96.png";
@@ -636,9 +770,27 @@
   let nativeScreenProtectionState = null;
   let nativeScreenshotListenerBound = false;
 
+  function nativePlatformName() {
+    try {
+      return window.Capacitor && typeof window.Capacitor.getPlatform === "function"
+        ? window.Capacitor.getPlatform()
+        : "web";
+    } catch {
+      return "web";
+    }
+  }
+
   function getNativeScreenProtectionPlugin() {
-    const plugins = window.Capacitor && window.Capacitor.Plugins;
-    const plugin = plugins && plugins.ScreenProtection;
+    const capacitor = window.Capacitor;
+    if (!capacitor || nativePlatformName() === "web") return null;
+    let plugin = capacitor.Plugins && capacitor.Plugins.ScreenProtection;
+    if (!plugin && typeof capacitor.registerPlugin === "function") {
+      try {
+        plugin = capacitor.registerPlugin("ScreenProtection");
+      } catch {
+        plugin = null;
+      }
+    }
     return plugin && typeof plugin.setProtected === "function" ? plugin : null;
   }
 
@@ -700,25 +852,36 @@
     }
   }
 
-  function showPrivacyShield() {
+  function privacyCapabilityText() {
+    const platform = nativePlatformName();
+    if (platform === "android") return "captures d’écran, enregistrements et aperçu multitâche bloqués";
+    if (platform === "ios") return "captures détectées et enregistrements masqués (iOS ne bloque pas les captures natives)";
+    return "aperçu multitâche masqué ; le blocage des captures nécessite l’application mobile";
+  }
+
+  function showPrivacyShield(autoHideMs = 0) {
     if (!screenProtectionActive()) return;
+    clearTimeout(privacyShieldTimer);
+    privacyShieldTimer = null;
     document.documentElement.classList.add("privacy-active");
     if (!privacyShield) return;
-    try {
-      if (!privacyShield.open) privacyShield.showModal();
-    } catch (error) {
-      console.warn("Impossible d’afficher l’écran de confidentialité.", error);
+    privacyShield.hidden = false;
+    privacyShield.setAttribute("aria-hidden", "false");
+    if (autoHideMs > 0) {
+      privacyShieldTimer = setTimeout(() => {
+        privacyShieldTimer = null;
+        if (!document.hidden && document.hasFocus()) hidePrivacyShield();
+      }, autoHideMs);
     }
   }
 
   function hidePrivacyShield() {
+    clearTimeout(privacyShieldTimer);
+    privacyShieldTimer = null;
     document.documentElement.classList.remove("privacy-active");
     if (!privacyShield) return;
-    try {
-      if (privacyShield.open) privacyShield.close();
-    } catch (error) {
-      console.warn("Impossible de fermer l’écran de confidentialité.", error);
-    }
+    privacyShield.hidden = true;
+    privacyShield.setAttribute("aria-hidden", "true");
   }
 
   function syncPrivacyShield() {
@@ -733,20 +896,21 @@
   function applyScreenPrivacy() {
     const enabled = state.screenPrivacyEnabled === true;
     const active = screenProtectionActive();
-    const native = isNativeScreenProtectionAvailable();
     document.body.classList.toggle("privacy-protection", enabled);
     document.body.classList.toggle("conversation-protection", active);
     if (screenPrivacyToggle) screenPrivacyToggle.checked = enabled;
     if (screenPrivacyStatus) {
       if (enabled) {
-        screenPrivacyStatus.textContent = native
-          ? "Activé · Les captures de l’application et l’aperçu multitâche sont bloqués."
-          : "Activé · L’aperçu multitâche est masqué. Dans l’application mobile, les captures sont bloquées.";
+        screenPrivacyStatus.textContent = "Activée · " + privacyCapabilityText() + ".";
       } else if (active) {
         screenPrivacyStatus.textContent = "Protection active dans cette conversation · Votre contact l’a activée.";
       } else {
-        screenPrivacyStatus.textContent = "Désactivé · Activez la protection pour sécuriser vos conversations.";
+        screenPrivacyStatus.textContent = "Désactivée · Activez la protection pour sécuriser vos conversations.";
       }
+    }
+    if (chatPrivacyPill) {
+      chatPrivacyPill.hidden = !active || !currentContact();
+      chatPrivacyPill.textContent = active ? "Protection active" : "";
     }
     blockPageScreenCapture(active);
     syncNativeScreenProtection(active);
@@ -1693,6 +1857,7 @@
   async function toggleReaction(messageId, emoji) {
     const contact = currentContact();
     if (!contact) return;
+    rememberRecentReaction(emoji);
     try {
       const result = await api("/messages/" + encodeURIComponent(messageId) + "/reactions", {
         method: "POST",
@@ -1706,6 +1871,244 @@
     } catch (error) {
       handleServerFailure(error, "Impossible d'ajouter la réaction.");
     }
+  }
+
+  function myReactionEmoji(message) {
+    const reactions = message && message.reactions;
+    if (!reactions || typeof reactions !== "object") return null;
+    for (const [emoji, users] of Object.entries(reactions)) {
+      if (Array.isArray(users) && users.includes(state.id)) return emoji;
+    }
+    return null;
+  }
+
+  function reactionUsersLabel(users, contact) {
+    return users.map((id) => {
+      if (id === state.id) return "Vous";
+      if (contact && id === contact.id) return contact.name;
+      return "Ami";
+    }).join(", ");
+  }
+
+  function markSelectedReactionChoices() {
+    const contact = currentContact();
+    const message = contact && reactionPickerMessageId
+      ? contact.messages.find((entry) => entry.id === reactionPickerMessageId)
+      : null;
+    const selected = message ? myReactionEmoji(message) : null;
+    reactionPanels.querySelectorAll(".reaction-choice").forEach((button) => {
+      const active = button.dataset.emoji === selected;
+      button.classList.toggle("selected", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  }
+
+  function makeReactionGrid(items) {
+    const grid = document.createElement("div");
+    grid.className = "reaction-grid";
+    for (const emoji of items) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "reaction-choice";
+      button.dataset.emoji = emoji;
+      button.textContent = emoji;
+      button.title = emoji;
+      button.setAttribute("aria-label", "Réagir avec " + emoji);
+      button.addEventListener("click", () => chooseReaction(emoji));
+      grid.append(button);
+    }
+    return grid;
+  }
+
+  function chooseReaction(emoji) {
+    const messageId = reactionPickerMessageId;
+    closeReactionPicker();
+    if (messageId) toggleReaction(messageId, emoji);
+  }
+
+  function showReactionGroup(groupId) {
+    reactionPickerActiveGroup = groupId;
+    reactionSearch.value = "";
+    const panels = reactionPanels.querySelectorAll(".reaction-panel");
+    panels.forEach((panel) => {
+      panel.hidden = panel.dataset.group !== groupId;
+    });
+    reactionTabs.hidden = false;
+    reactionTabs.querySelectorAll(".reaction-tab").forEach((tab) => {
+      const active = tab.dataset.group === groupId;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    if (groupId === "recent") {
+      const recent = loadRecentReactions();
+      const panel = reactionPanels.querySelector('.reaction-panel[data-group="recent"]');
+      if (panel) {
+        panel.replaceChildren();
+        if (recent.length) panel.append(makeReactionGrid(recent));
+        else {
+          const empty = document.createElement("p");
+          empty.className = "reaction-empty";
+          empty.textContent = "Vos dernières réactions apparaîtront ici.";
+          panel.append(empty);
+        }
+      }
+    }
+    markSelectedReactionChoices();
+  }
+
+  function showReactionSearch(query) {
+    const results = searchEmojiChoices(query);
+    const panel = reactionPanels.querySelector(".reaction-search-results");
+    if (!panel) return;
+    reactionTabs.hidden = true;
+    reactionPanels.querySelectorAll(".reaction-panel").forEach((entry) => {
+      entry.hidden = entry !== panel;
+    });
+    panel.hidden = false;
+    panel.replaceChildren();
+    if (!results.length) {
+      const empty = document.createElement("p");
+      empty.className = "reaction-empty";
+      empty.textContent = "Aucun emoji trouvé.";
+      panel.append(empty);
+      return;
+    }
+    panel.append(makeReactionGrid(results));
+    markSelectedReactionChoices();
+  }
+
+  function renderReactionQuick(message) {
+    reactionQuick.replaceChildren();
+    const selected = myReactionEmoji(message);
+    const emojis = Array.from(new Set([
+      ...(selected ? [selected] : []),
+      ...loadRecentReactions(),
+      ...QUICK_REACTIONS
+    ])).slice(0, 8);
+    for (const emoji of emojis) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "reaction-quick-btn" + (emoji === selected ? " selected" : "");
+      button.textContent = emoji;
+      button.title = emoji === selected ? "Retirer ma réaction" : "Réagir avec " + emoji;
+      button.setAttribute("aria-label", button.title);
+      button.addEventListener("click", () => chooseReaction(emoji));
+      reactionQuick.append(button);
+    }
+  }
+
+  function positionReactionPicker(anchor) {
+    if (!reactionPickerCard) return;
+    if (window.matchMedia("(max-width: 720px)").matches) {
+      reactionPickerCard.style.left = "";
+      reactionPickerCard.style.top = "";
+      return;
+    }
+    const rect = anchor && anchor.getBoundingClientRect
+      ? anchor.getBoundingClientRect()
+      : { left: window.innerWidth / 2, right: window.innerWidth / 2, top: window.innerHeight / 2, bottom: window.innerHeight / 2, width: 0 };
+    const width = reactionPickerCard.offsetWidth || 380;
+    const height = reactionPickerCard.offsetHeight || 420;
+    const margin = 12;
+    let left = rect.left + rect.width / 2 - width / 2;
+    left = Math.max(margin, Math.min(window.innerWidth - width - margin, left));
+    let top = rect.top - height - margin;
+    if (top < margin) top = Math.min(window.innerHeight - height - margin, rect.bottom + margin);
+    reactionPickerCard.style.left = Math.round(left) + "px";
+    reactionPickerCard.style.top = Math.round(top) + "px";
+  }
+
+  function openReactionPicker(messageId, anchor) {
+    const contact = currentContact();
+    const message = contact && contact.messages.find((entry) => entry.id === messageId);
+    if (!message || message.deletedAt) return;
+    if (!reactionPicker) return;
+    emojiPicker.hidden = true;
+    closeChatMenu();
+    reactionPickerMessageId = messageId;
+    reactionPickerAnchor = anchor || null;
+    reactionPickerPreviousFocus = document.activeElement;
+    reactionPicker.hidden = false;
+    document.body.classList.add("reaction-picker-open");
+    reactionPickerTitle.textContent = "Réagir à ce message";
+    renderReactionQuick(message);
+    showReactionGroup(loadRecentReactions().length ? "recent" : "smileys");
+    requestAnimationFrame(() => {
+      positionReactionPicker(reactionPickerAnchor);
+      reactionPickerCard.focus({ preventScroll: true });
+    });
+  }
+
+  function closeReactionPicker(restoreFocus = true) {
+    if (!reactionPicker || reactionPicker.hidden) return;
+    reactionPicker.hidden = true;
+    reactionPickerMessageId = null;
+    reactionPickerAnchor = null;
+    document.body.classList.remove("reaction-picker-open");
+    if (restoreFocus && reactionPickerPreviousFocus && typeof reactionPickerPreviousFocus.focus === "function") {
+      reactionPickerPreviousFocus.focus({ preventScroll: true });
+    }
+    reactionPickerPreviousFocus = null;
+  }
+
+  function buildReactionPicker() {
+    if (!reactionPicker || !reactionTabs || !reactionPanels) return;
+    const groups = [
+      { id: "recent", icon: "🕘", name: "Réactions récentes" },
+      ...EMOJI_GROUPS
+    ];
+    for (const [index, group] of groups.entries()) {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "reaction-tab" + (index === 0 ? " active" : "");
+      tab.dataset.group = group.id;
+      tab.textContent = group.icon;
+      tab.title = group.name;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", index === 0 ? "true" : "false");
+      tab.setAttribute("aria-label", group.name);
+      reactionTabs.append(tab);
+
+      const panel = document.createElement("div");
+      panel.className = "reaction-panel";
+      panel.dataset.group = group.id;
+      panel.setAttribute("role", "tabpanel");
+      panel.hidden = index !== 0;
+      if (group.items && group.items.length) panel.append(makeReactionGrid(group.items));
+      reactionPanels.append(panel);
+    }
+
+    const searchPanel = document.createElement("div");
+    searchPanel.className = "reaction-panel reaction-search-results";
+    searchPanel.hidden = true;
+    reactionPanels.append(searchPanel);
+
+    reactionTabs.addEventListener("click", (event) => {
+      const tab = event.target.closest(".reaction-tab");
+      if (!tab) return;
+      showReactionGroup(tab.dataset.group);
+    });
+    reactionSearch.addEventListener("input", () => {
+      const query = reactionSearch.value.trim();
+      if (!query) {
+        showReactionGroup(reactionPickerActiveGroup);
+        return;
+      }
+      showReactionSearch(query);
+    });
+    reactionPickerClose.addEventListener("click", () => closeReactionPicker());
+    reactionPicker.querySelectorAll("[data-close-reaction-picker]").forEach((element) => {
+      element.addEventListener("click", () => closeReactionPicker());
+    });
+    reactionPicker.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeReactionPicker();
+      }
+    });
+    window.addEventListener("resize", () => {
+      if (!reactionPicker.hidden) positionReactionPicker(reactionPickerAnchor);
+    });
   }
 
   function sendTypingState(isTyping) {
@@ -2382,15 +2785,18 @@
       reactionsRow.className = "message-reactions";
       for (const [emoji, users] of Object.entries(reactions)) {
         if (!Array.isArray(users) || !users.length) continue;
+        const mine = users.includes(state.id);
         const chip = document.createElement("button");
         chip.type = "button";
-        chip.className = "reaction-chip" + (users.includes(state.id) ? " mine" : "");
+        chip.className = "reaction-chip" + (mine ? " mine" : "");
         chip.textContent = emoji + " " + users.length;
-        chip.title = users.includes(state.id) ? "Retirer ma réaction" : "Réagir";
+        chip.title = reactionUsersLabel(users, contact) + (mine ? " · Cliquez pour retirer" : " · Cliquez pour réagir");
+        chip.setAttribute("aria-pressed", mine ? "true" : "false");
+        chip.setAttribute("aria-label", chip.title);
         chip.addEventListener("click", () => toggleReaction(message.id, emoji));
         reactionsRow.append(chip);
       }
-      content.append(reactionsRow);
+      if (reactionsRow.childElementCount) content.append(reactionsRow);
     }
 
     const actions = document.createElement("div");
@@ -2401,27 +2807,13 @@
     reactBtn.type = "button";
     reactBtn.className = "message-action";
     reactBtn.textContent = "😊";
-    reactBtn.setAttribute("aria-label", "Réagir");
-    actions.append(reactBtn);
-
-    const reactionBar = document.createElement("div");
-    reactionBar.className = "reaction-bar";
-    reactionBar.hidden = true;
-    for (const emoji of QUICK_REACTIONS) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "reaction-bar-btn";
-      btn.textContent = emoji;
-      btn.addEventListener("click", () => {
-        reactionBar.hidden = true;
-        toggleReaction(message.id, emoji);
-      });
-      reactionBar.append(btn);
-    }
+    reactBtn.setAttribute("aria-label", "Choisir une réaction");
+    reactBtn.setAttribute("aria-haspopup", "dialog");
     reactBtn.addEventListener("click", (event) => {
       event.stopPropagation();
-      reactionBar.hidden = !reactionBar.hidden;
+      openReactionPicker(message.id, bubble);
     });
+    actions.append(reactBtn);
 
     if (outgoing && canManageMessage(message)) {
       if (message.type === "text") {
@@ -2440,17 +2832,42 @@
       actions.append(remove);
     }
 
-    content.append(reactionBar, actions);
+    content.append(actions);
 
-    // Long-press to react (mobile)
     let pressTimer = null;
+    let pressOrigin = null;
+    const cancelLongPress = () => {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+      pressOrigin = null;
+    };
     bubble.addEventListener("pointerdown", (event) => {
-      if (event.target.closest("button,a,audio,input,textarea")) return;
-      pressTimer = setTimeout(() => { reactionBar.hidden = false; }, 420);
+      if (event.button !== 0 || event.target.closest("button,a,audio,input,textarea")) return;
+      cancelLongPress();
+      pressOrigin = { x: event.clientX, y: event.clientY };
+      pressTimer = setTimeout(() => {
+        pressTimer = null;
+        const origin = pressOrigin;
+        pressOrigin = null;
+        if (!origin) return;
+        if (navigator.vibrate) navigator.vibrate(12);
+        openReactionPicker(message.id, bubble);
+      }, 430);
     });
-    bubble.addEventListener("pointerup", () => { clearTimeout(pressTimer); });
-    bubble.addEventListener("pointerleave", () => { clearTimeout(pressTimer); });
-    bubble.addEventListener("pointercancel", () => { clearTimeout(pressTimer); });
+    bubble.addEventListener("pointermove", (event) => {
+      if (!pressOrigin) return;
+      if (Math.abs(event.clientX - pressOrigin.x) > 10 || Math.abs(event.clientY - pressOrigin.y) > 10) {
+        cancelLongPress();
+      }
+    });
+    bubble.addEventListener("pointerup", cancelLongPress);
+    bubble.addEventListener("pointerleave", cancelLongPress);
+    bubble.addEventListener("pointercancel", cancelLongPress);
+    bubble.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      cancelLongPress();
+      openReactionPicker(message.id, bubble);
+    });
 
     row.append(avatar, content);
     messageArea.append(row);
@@ -2622,6 +3039,7 @@
   }
 
   async function selectContact(id) {
+    closeReactionPicker(false);
     editingMessageId = null;
     state.selectedId = id;
     const contact = state.contacts.find((entry) => entry.id === id);
@@ -4640,6 +5058,7 @@
     });
   }
   document.getElementById("backButton").addEventListener("click", () => {
+    closeReactionPicker(false);
     editingMessageId = null;
     state.selectedId = null;
     persist();
@@ -4789,9 +5208,8 @@
       showGroup(tab.dataset.group);
     });
 
-    const allEmojis = Array.from(new Set(EMOJI_GROUPS.flatMap((group) => group.items)));
     searchInput.addEventListener("input", () => {
-      const query = searchInput.value.trim().toLowerCase();
+      const query = searchInput.value.trim();
       if (!query) {
         const activeTab = tabs.querySelector(".emoji-tab.active");
         showGroup(activeTab ? activeTab.dataset.group : EMOJI_GROUPS[0].id);
@@ -4801,21 +5219,15 @@
       panelsWrap.querySelectorAll(".emoji-panel[data-group]").forEach((panel) => { panel.hidden = true; });
       searchPanel.hidden = false;
       searchPanel.replaceChildren();
-      // Simple name-less filter: match by the emoji itself is not useful; show all when query is generic.
-      // We keep a small keyword map for common searches, otherwise show a helpful message.
-      const KEYWORDS = {
-        coeur:"❤️",heart:"❤️",love:"❤️",amour:"❤️",bisou:"😘",kiss:"😘",triste:"😢",sad:"😢",pleure:"😭",cry:"😭",rire:"😂",lol:"😂",mdr:"😂",laugh:"😂",colere:"😡",angry:"😡",fete:"🎉",party:"🎉",feu:"🔥",fire:"🔥",ok:"👌",top:"👍",bravo:"👏",merci:"🙏",priere:"🙏",chat:"🐱",cat:"🐱",chien:"🐶",dog:"🐶",pizza:"🍕",cafe:"☕",biere:"🍺",voiture:"🚗",car:"🚗",avion:"✈️",musique:"🎵",music:"🎵",sport:"⚽",football:"⚽",drapeau:"🏁",flag:"🏁"
-      };
-      const matched = [];
-      for (const [key, emoji] of Object.entries(KEYWORDS)) {
-        if (key.includes(query) && allEmojis.includes(emoji) && !matched.includes(emoji)) matched.push(emoji);
+      const results = searchEmojiChoices(query, 200);
+      if (!results.length) {
+        const empty = document.createElement("p");
+        empty.className = "emoji-empty";
+        empty.textContent = "Aucun emoji trouvé.";
+        searchPanel.append(empty);
+      } else {
+        searchPanel.append(makeGrid(results));
       }
-      // Also include direct emoji match (user pastes emoji)
-      for (const emoji of allEmojis) {
-        if (emoji.includes(query) && !matched.includes(emoji)) matched.push(emoji);
-      }
-      const result = matched.length ? matched : allEmojis;
-      searchPanel.append(makeGrid(result.slice(0, 200)));
       searchPanel.scrollTop = 0;
     });
 
@@ -4844,6 +5256,7 @@
     }
   });
   buildEmojiPicker();
+  buildReactionPicker();
   document.addEventListener("click", (event) => {
     if (!emojiPicker.hidden && !emojiPicker.contains(event.target) && !emojiButton.contains(event.target)) {
       emojiPicker.hidden = true;
@@ -4892,10 +5305,16 @@
       setScreenPrivacyPreference(screenPrivacyToggle.checked);
     });
   }
-  if (privacyShield) {
-    privacyShield.addEventListener("cancel", (event) => event.preventDefault());
-    privacyShield.addEventListener("close", () => document.documentElement.classList.remove("privacy-active"));
-  }
+  document.addEventListener("keydown", (event) => {
+    if (!screenProtectionActive()) return;
+    const key = String(event.key || "").toLowerCase();
+    const printScreen = event.key === "PrintScreen" || event.code === "PrintScreen";
+    const windowsSnippet = event.ctrlKey && event.shiftKey && key === "s";
+    const macCapture = event.metaKey && event.shiftKey && ["3", "4", "5"].includes(key);
+    if (printScreen || windowsSnippet || macCapture) showPrivacyShield(1800);
+  }, true);
+  window.addEventListener("beforeprint", () => showPrivacyShield());
+  window.addEventListener("afterprint", syncPrivacyShield);
   window.addEventListener("blur", syncPrivacyShield);
   window.addEventListener("focus", syncPrivacyShield);
   window.addEventListener("pagehide", () => {

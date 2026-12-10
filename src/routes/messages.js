@@ -232,12 +232,21 @@ export async function handleMessagesRoute(request, env, ctx, url) {
     let updated = false;
     for (let attempt = 0; attempt < 3 && !updated; attempt += 1) {
       const reactions = parseReactions(message.reactions);
-      const users = Array.isArray(reactions[emoji]) ? [...reactions[emoji]] : [];
-      const index = users.indexOf(userId);
-      if (index >= 0) users.splice(index, 1);
-      else users.push(userId);
-      if (users.length) reactions[emoji] = users;
-      else delete reactions[emoji];
+      let previousEmoji = null;
+      for (const [existingEmoji, users] of Object.entries(reactions)) {
+        if (Array.isArray(users) && users.includes(userId)) {
+          previousEmoji = existingEmoji;
+          break;
+        }
+      }
+      for (const existingEmoji of Object.keys(reactions)) {
+        const users = reactions[existingEmoji].filter((id) => id !== userId);
+        if (users.length) reactions[existingEmoji] = users;
+        else delete reactions[existingEmoji];
+      }
+      if (previousEmoji !== emoji) {
+        reactions[emoji] = [...(reactions[emoji] || []), userId];
+      }
       const serialized = Object.keys(reactions).length ? JSON.stringify(reactions) : null;
       updated = await updateMessageWithRevision(
         env,

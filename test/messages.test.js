@@ -110,7 +110,7 @@ describe("messages", () => {
     expect(sync.messages).toContainEqual({ id: message.id, deleted: true });
   });
 
-  it("bascule une réaction", async () => {
+  it("bascule une réaction unique par utilisateur", async () => {
     const alice = await createAccount();
     const bob = await createAccount();
     await makeFriends(alice, bob);
@@ -123,12 +123,29 @@ describe("messages", () => {
     });
     expect(added.message.reactions["❤️"]).toContain(bob.id);
 
+    const replacement = await api("/api/messages/" + message.id + "/reactions", {
+      method: "POST",
+      user: bob,
+      body: { emoji: "🔥" }
+    });
+    expect(replacement.message.reactions["🔥"]).toContain(bob.id);
+    expect(replacement.message.reactions["❤️"]).toBeUndefined();
+
+    const otherUser = await api("/api/messages/" + message.id + "/reactions", {
+      method: "POST",
+      user: alice,
+      body: { emoji: "❤️" }
+    });
+    expect(otherUser.message.reactions["❤️"]).toContain(alice.id);
+    expect(otherUser.message.reactions["🔥"]).toContain(bob.id);
+
     const removed = await api("/api/messages/" + message.id + "/reactions", {
       method: "POST",
       user: bob,
-      body: { emoji: "❤️" }
+      body: { emoji: "🔥" }
     });
-    expect(removed.message.reactions).toBeUndefined();
+    expect(removed.message.reactions["❤️"]).toContain(alice.id);
+    expect(removed.message.reactions["🔥"]).toBeUndefined();
   });
 
   it("partage l'état de saisie entre amis", async () => {

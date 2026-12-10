@@ -13,7 +13,7 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
-    <link rel="stylesheet" href="styles.css?v=20261210-pwa9">
+    <link rel="stylesheet" href="styles.css?v=20261210-pwa11">
   </head>
   <body>
     <div class="app-splash" id="appSplash" aria-busy="true">
@@ -186,6 +186,7 @@
               <span class="chat-presence" id="chatPresence"></span>
             </div>
             <div class="contact-header-actions">
+              <span class="chat-privacy-pill" id="chatPrivacyPill" hidden>Protection active</span>
               <div class="chat-menu-wrap">
                 <button class="chat-menu-button" id="chatMenuButton" type="button" aria-label="Options du contact" aria-haspopup="menu" aria-expanded="false">⋮</button>
                 <div class="chat-menu" id="chatMenu" role="menu" hidden>
@@ -392,7 +393,7 @@
           <label class="privacy-option" for="screenPrivacyToggle">
             <span class="privacy-option-copy">
               <strong>Protection de l’écran</strong>
-              <span>Protège la conversation pour les deux participants : Android bloque les captures, iOS détecte capture et enregistrement, et l’aperçu multitâche est masqué.</span>
+              <span>Protection partagée avec les deux participants : Android bloque les captures et enregistrements, iOS les détecte et masque les enregistrements, et le contenu est masqué dès que l’application passe en arrière-plan.</span>
             </span>
             <span class="privacy-switch">
               <input id="screenPrivacyToggle" type="checkbox" role="switch" aria-describedby="screenPrivacyStatus">
@@ -465,16 +466,36 @@
       </div>
     </dialog>
 
-    <dialog class="privacy-shield" id="privacyShield" aria-label="Contenu protégé">
+    <div class="reaction-picker" id="reactionPicker" hidden>
+      <div class="reaction-picker-backdrop" data-close-reaction-picker></div>
+      <section class="reaction-picker-card" id="reactionPickerCard" role="dialog" aria-modal="true" aria-labelledby="reactionPickerTitle" tabindex="-1">
+        <header class="reaction-picker-head">
+          <div>
+            <p class="reaction-picker-kicker">RÉACTION</p>
+            <h2 id="reactionPickerTitle">Réagir à ce message</h2>
+          </div>
+          <button class="reaction-picker-close" id="reactionPickerClose" type="button" aria-label="Fermer le sélecteur de réaction">✕</button>
+        </header>
+        <div class="reaction-quick" id="reactionQuick" aria-label="Réactions rapides"></div>
+        <div class="reaction-search-wrap">
+          <input class="reaction-search" id="reactionSearch" type="search" placeholder="Rechercher un emoji, un pays…" aria-label="Rechercher un emoji ou un pays" autocomplete="off">
+        </div>
+        <div class="reaction-tabs" id="reactionTabs" role="tablist" aria-label="Catégories d’emojis"></div>
+        <div class="reaction-panels" id="reactionPanels"></div>
+        <p class="reaction-hint">Une seule réaction par personne. Choisissez un autre emoji pour remplacer le vôtre.</p>
+      </section>
+    </div>
+
+    <div class="privacy-shield" id="privacyShield" role="alertdialog" aria-modal="true" aria-label="Contenu protégé" aria-hidden="true" hidden>
       <div class="privacy-shield-inner">
         <img src="/logo.svg" alt="" width="64" height="64">
         <span class="privacy-shield-badge">MODE PRIVÉ</span>
         <h2>Contenu masqué</h2>
         <p>Chathouz masque vos conversations dès que l’application n’est plus au premier plan.</p>
       </div>
-    </dialog>
+    </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=20261210-pwa9"></script>
+    <script src="app.js?v=20261210-pwa11"></script>
   </body>
 </html>

@@ -86,9 +86,15 @@ function parseJson(value, fallback = null) {
 export function normalizeReactions(reactions) {
   if (!reactions || typeof reactions !== "object" || Array.isArray(reactions)) return undefined;
   const normalized = {};
+  const seenUsers = new Set();
   for (const [emoji, users] of Object.entries(reactions)) {
     if (typeof emoji !== "string" || !emoji || !Array.isArray(users)) continue;
-    const unique = Array.from(new Set(users.filter((id) => typeof id === "string" && /^CH-[A-Z0-9]{6}$/.test(id))));
+    const unique = [];
+    for (const id of users) {
+      if (typeof id !== "string" || !/^CH-[A-Z0-9]{6}$/.test(id) || seenUsers.has(id)) continue;
+      seenUsers.add(id);
+      unique.push(id);
+    }
     if (unique.length) normalized[emoji] = unique;
   }
   return Object.keys(normalized).length ? normalized : undefined;

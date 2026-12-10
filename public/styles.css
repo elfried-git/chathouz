@@ -1,3 +1,11 @@
+@font-face {
+  font-family: "Twemoji Country Flags";
+  src: url("./fonts/TwemojiCountryFlags.woff2") format("woff2");
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067,
+    U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --bg: #07090b;
@@ -58,6 +66,10 @@
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+html.flag-emoji-polyfill {
+  font-family: "Twemoji Country Flags", var(--font-ui);
 }
 
 * {
@@ -1917,6 +1929,27 @@ svg {
   font-style: italic;
 }
 
+.chat-privacy-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 9px;
+  color: var(--signal);
+  background: var(--signal-dim);
+  border: 1px solid var(--signal-line);
+  border-radius: var(--r-pill);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  white-space: nowrap;
+}
+
+.chat-privacy-pill::before {
+  margin-right: 5px;
+  content: "🔒";
+  font-size: 11px;
+}
+
 .contact-header-actions {
   display: flex;
   align-items: center;
@@ -2156,32 +2189,242 @@ svg {
   border-color: var(--signal-line);
 }
 
-.reaction-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  width: fit-content;
-  max-width: 100%;
-  margin: 5px 4px 0;
-  padding: 5px;
-  background: var(--surface-2);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-pop);
+body.reaction-picker-open {
+  overflow: hidden;
 }
 
-.reaction-bar-btn {
+.reaction-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+}
+
+.reaction-picker-backdrop {
+  position: absolute;
+  inset: 0;
+  background: #03050aa8;
+  backdrop-filter: blur(7px);
+}
+
+.reaction-picker-card {
+  position: fixed;
+  z-index: 1;
+  display: flex;
+  width: min(390px, calc(100vw - 24px));
+  max-height: min(560px, calc(100dvh - 24px));
+  flex-direction: column;
+  padding: 16px 14px 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  box-shadow: 0 28px 80px #00000075, 0 2px 0 #ffffff08 inset;
+  outline: none;
+  animation: reaction-picker-pop 160ms var(--ease);
+}
+
+.reaction-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 4px 10px;
+}
+
+.reaction-picker-kicker {
+  margin: 0 0 3px;
+  color: var(--signal);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .16em;
+}
+
+.reaction-picker-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.reaction-picker-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 32px;
   height: 32px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: var(--r-sm);
-  font-size: 19px;
+  flex: 0 0 auto;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 13px;
 }
 
-.reaction-bar-btn:hover {
+.reaction-picker-close:hover {
+  color: var(--ink);
   background: var(--surface-3);
+}
+
+.reaction-quick {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 3px 4px 10px;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.reaction-quick::-webkit-scrollbar {
+  display: none;
+}
+
+.reaction-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 23px;
+  transition: background var(--t) var(--ease), border-color var(--t) var(--ease), transform 120ms var(--ease);
+}
+
+.reaction-quick-btn:hover {
+  background: var(--surface-2);
+  transform: translateY(-1px);
+}
+
+.reaction-quick-btn.selected {
+  background: var(--signal-dim);
+  border-color: var(--signal-line);
+}
+
+.reaction-search-wrap {
+  padding: 10px 4px 8px;
+}
+
+.reaction-search {
+  width: 100%;
+  height: 38px;
+  padding: 0 13px;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.reaction-search:focus {
+  border-color: var(--signal-line);
+  box-shadow: 0 0 0 3px var(--signal-dim);
+}
+
+.reaction-tabs {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 1px 4px 8px;
+  scrollbar-width: none;
+}
+
+.reaction-tabs::-webkit-scrollbar,
+.reaction-panels::-webkit-scrollbar {
+  display: none;
+}
+
+.reaction-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 18px;
+}
+
+.reaction-tab:hover {
+  background: var(--surface-2);
+}
+
+.reaction-tab.active {
+  background: var(--signal-dim);
+  border-color: var(--signal-line);
+}
+
+.reaction-panels {
+  min-height: 168px;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+  scrollbar-width: none;
+}
+
+.reaction-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.reaction-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  font-size: 24px;
+  transition: background 120ms var(--ease), border-color 120ms var(--ease), transform 120ms var(--ease);
+}
+
+.reaction-choice:hover {
+  background: var(--surface-2);
+  transform: scale(1.08);
+}
+
+.reaction-choice.selected {
+  background: var(--signal-dim);
+  border-color: var(--signal-line);
+}
+
+.reaction-empty {
+  margin: 18px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.reaction-hint {
+  margin: 8px 4px 0;
+  color: var(--muted-2);
+  font-size: 9.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+@keyframes reaction-picker-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .message-actions {
@@ -2760,6 +3003,13 @@ svg {
   background: var(--surface-3);
 }
 
+.emoji-empty {
+  margin: 22px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
 /* Dialogs */
 .onboarding-dialog {
   width: min(440px, calc(100vw - 32px));
@@ -3333,6 +3583,9 @@ svg {
 }
 
 .privacy-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
   width: 100vw;
   max-width: none;
   height: 100dvh;
@@ -3343,10 +3596,6 @@ svg {
   color: var(--ink);
   background: var(--bg);
   border: 0;
-}
-
-.privacy-shield::backdrop {
-  background: var(--bg);
 }
 
 .privacy-shield-inner {
@@ -4680,6 +4929,80 @@ html.privacy-active .app-shell {
     display: none !important;
     width: 0 !important;
     height: 0 !important;
+  }
+}
+
+@media (pointer: coarse) {
+  .message-bubble {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  .message-bubble input,
+  .message-bubble textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+@media (max-width: 720px) {
+  .reaction-picker-card {
+    left: 0 !important;
+    right: 0;
+    top: auto !important;
+    bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 84dvh;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 22px 22px 0 0;
+    padding: 16px 12px calc(12px + env(safe-area-inset-bottom));
+    animation: reaction-sheet-up 190ms var(--ease);
+  }
+
+  .reaction-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .reaction-choice {
+    font-size: 26px;
+  }
+
+  .reaction-search {
+    font-size: 16px;
+  }
+
+  .reaction-panels {
+    min-height: 190px;
+    max-height: 42dvh;
+  }
+}
+
+@media (max-width: 560px) {
+  .chat-privacy-pill {
+    width: 30px;
+    height: 30px;
+    justify-content: center;
+    padding: 0;
+    font-size: 0;
+  }
+
+  .chat-privacy-pill::before {
+    margin: 0;
+    font-size: 13px;
+  }
+}
+
+@keyframes reaction-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
