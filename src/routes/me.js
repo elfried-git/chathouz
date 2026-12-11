@@ -11,7 +11,7 @@ import {
   normalizeRecoveryKey,
   verifyPassword
 } from "../security.js";
-import { USER_ID_PATTERN, validateMessage, validateName, validatePassword } from "../validation.js";
+import { USER_ID_PATTERN, validateBio, validateMessage, validateName, validatePassword } from "../validation.js";
 
 async function friendIdsFor(db, userId) {
   const { results } = await db.prepare(
@@ -26,6 +26,7 @@ export async function handleMeRoute(request, env, ctx, url) {
     return json({
       id: user.id,
       name: publicDisplayName(user, "Mon espace"),
+      bio: user.bio || null,
       avatar: publicAvatar(env, user),
       avatarVersion: user.avatar_version || null,
       needsOnboarding: user.onboarding_complete !== 1,
@@ -58,8 +59,26 @@ export async function handleMeRoute(request, env, ctx, url) {
     return json({ screenProtection: body.screenProtection });
   }
 
+  if (request.method === "PATCH" && url.pathname === "/api/me/bio") {
+    const { userId, user } = await authenticate(request, env);
+    const body = await readJson(request);
+    if (Object.keys(body).length !== 1 || !Object.hasOwn(body, "bio")) {
+      throw new HttpError(400, "Indiquez une bio valide.");
+    }
+    const bio = validateBio(body.bio);
+    if ((user.bio || null) !== bio) {
+      await env.DB.prepare("UPDATE users SET bio = ? WHERE id = ?").bind(bio, userId).run();
+      const friends = await friendIdsFor(env.DB, userId);
+      publishEvent(env, ctx, [userId, ...friends], {
+        type: "friends:changed",
+        reason: "profile"
+      });
+    }
+    return json({ bio });
+  }
+
   if (request.method === "PATCH" && url.pathname === "/api/me") {
-    const { userId } = await authenticate(request, env);
+    const { userId, user } = await authenticate(request, env);
     const body = await readJson(request);
     if (Object.keys(body).length !== 1 || typeof body.name !== "string") {
       throw new HttpError(400, "Indiquez un nom affiché valide.");
@@ -68,6 +87,13 @@ export async function handleMeRoute(request, env, ctx, url) {
     await env.DB.prepare("UPDATE users SET name = ?, onboarding_complete = 1 WHERE id = ?")
       .bind(name, userId)
       .run();
+    if (user.name !== name) {
+      const friends = await friendIdsFor(env.DB, userId);
+      publishEvent(env, ctx, [userId, ...friends], {
+        type: "friends:changed",
+        reason: "profile"
+      });
+    }
     return json({ id: userId, name, needsOnboarding: false });
   }
 
@@ -164,6 +190,8 @@ export async function handleMeRoute(request, env, ctx, url) {
     return json({
       id,
       name: publicDisplayName(user, "Contact " + id.slice(-4)),
+      bio: requesterIsFriend ? (user.bio || null) : null,
+      isFriend: requesterIsFriend,
       isOnline: requesterIsFriend && presenceIsOnline(presence ? Number(presence.last_seen_ms) : 0),
       avatar: requesterIsFriend ? publicAvatar(env, user) : null,
       avatarVersion: requesterIsFriend ? (user.avatar_version || null) : null

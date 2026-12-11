@@ -11,7 +11,7 @@ import {
   verifyRecoveryKey,
   verifyRealtimeTicket
 } from "../src/security.js";
-import { normalizeWaveform, validateMessage, validateName, validateReactionEmoji } from "../src/validation.js";
+import { normalizeWaveform, validateBio, validateMessage, validateName, validateReactionEmoji } from "../src/validation.js";
 
 describe("mots de passe et clés", () => {
   it("hache et vérifie un mot de passe", async () => {
@@ -64,6 +64,15 @@ describe("validation", () => {
     expect(validateName("  Ada   Lovelace ")).toBe("Ada Lovelace");
     expect(() => validateName("   ")).toThrow();
     expect(() => validateName("a".repeat(25))).toThrow();
+  });
+
+  it("normalise et limite les bios", () => {
+    expect(validateBio("  Une   bio ")).toBe("Une bio");
+    expect(validateBio("   ")).toBeNull();
+    expect(validateBio("a".repeat(160))).toHaveLength(160);
+    expect(() => validateBio("a".repeat(161))).toThrow();
+    expect(() => validateBio("deux\nlignes")).toThrow();
+    expect(() => validateBio(12)).toThrow();
   });
 
   it("décode les images et refuse les fichiers invalides", () => {

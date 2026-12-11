@@ -34,6 +34,7 @@ async function sessionResponse(env, user, token, extra = {}) {
     id: user.id,
     token,
     name: publicDisplayName(user, "Mon espace"),
+    bio: user.bio || null,
     avatar: publicAvatar(env, user),
     avatarVersion: user.avatar_version || null,
     needsOnboarding: user.onboarding_complete !== 1,

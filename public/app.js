@@ -57,6 +57,46 @@
   const saveAvatarCrop = document.getElementById("saveAvatarCrop");
   const cancelAvatarCrop = document.getElementById("cancelAvatarCrop");
   const closeAvatarDialogBtn = document.getElementById("closeAvatarDialog");
+  const profileDialog = document.getElementById("profileDialog");
+  const closeProfileDialogBtn = document.getElementById("closeProfileDialog");
+  const profileDialogAvatar = document.getElementById("profileDialogAvatar");
+  const profileDialogName = document.getElementById("profileDialogName");
+  const profileDialogId = document.getElementById("profileDialogId");
+  const profileDialogPhotoButton = document.getElementById("profileDialogPhotoButton");
+  const profileForm = document.getElementById("profileForm");
+  const profileDialogNameInput = document.getElementById("profileDialogNameInput");
+  const profileBioInput = document.getElementById("profileBioInput");
+  const profileBioCounter = document.getElementById("profileBioCounter");
+  const profileFeedback = document.getElementById("profileFeedback");
+  const profileSubmit = document.getElementById("profileSubmit");
+  const contactProfileDialog = document.getElementById("contactProfileDialog");
+  const closeContactProfileDialogBtn = document.getElementById("closeContactProfileDialog");
+  const closeContactProfileButton = document.getElementById("closeContactProfileButton");
+  const contactProfileAvatar = document.getElementById("contactProfileAvatar");
+  const contactProfileName = document.getElementById("contactProfileName");
+  const contactProfileId = document.getElementById("contactProfileId");
+  const contactProfilePresence = document.getElementById("contactProfilePresence");
+  const contactProfileBio = document.getElementById("contactProfileBio");
+  const contactProfileStatus = document.getElementById("contactProfileStatus");
+  const openContactConversationButton = document.getElementById("openContactConversation");
+  const assistantButton = document.getElementById("assistantButton");
+  const assistantDialog = document.getElementById("assistantDialog");
+  const closeAssistantDialogBtn = document.getElementById("closeAssistantDialog");
+  const assistantTasks = Array.from(document.querySelectorAll("[data-assistant-task]"));
+  const assistantLanguageField = document.getElementById("assistantLanguageField");
+  const assistantLanguage = document.getElementById("assistantLanguage");
+  const assistantSourceField = document.getElementById("assistantSourceField");
+  const assistantInputLabel = document.getElementById("assistantInputLabel");
+  const assistantInput = document.getElementById("assistantInput");
+  const assistantCount = document.getElementById("assistantCount");
+  const assistantContext = document.getElementById("assistantContext");
+  const assistantHelp = document.getElementById("assistantHelp");
+  const assistantRun = document.getElementById("assistantRun");
+  const assistantFeedback = document.getElementById("assistantFeedback");
+  const assistantResult = document.getElementById("assistantResult");
+  const assistantResultText = document.getElementById("assistantResultText");
+  const assistantCopy = document.getElementById("assistantCopy");
+  const assistantUse = document.getElementById("assistantUse");
   const feedback = document.getElementById("formFeedback");
   const form = document.getElementById("addContactForm");
   const contactInput = document.getElementById("contactId");
@@ -147,10 +187,12 @@
   const confirmRemoveFriendButton = document.getElementById("confirmRemoveFriend");
   const welcome = document.getElementById("welcomeScreen");
   const conversation = document.getElementById("conversation");
+  const chatProfileButton = document.getElementById("chatProfileButton");
   const chatAvatar = document.getElementById("chatAvatar");
   const chatName = document.getElementById("chatName");
   const chatId = document.getElementById("chatId");
   const chatPresence = document.getElementById("chatPresence");
+  const viewContactProfileButton = document.getElementById("viewContactProfileButton");
   const messageArea = document.getElementById("messageArea");
   const composer = document.getElementById("composer");
   const messageInput = document.getElementById("messageInput");
@@ -320,6 +362,9 @@
   let reactionPickerAnchor = null;
   let reactionPickerPreviousFocus = null;
   let reactionPickerActiveGroup = "recent";
+  let assistantActiveTask = "correct";
+  let assistantRequestToken = 0;
+  let assistantLastResult = "";
   let renderedContactId = null;
   let voiceAudioPlayer = null;
   let voicePlayingMessageId = null;
@@ -496,6 +541,7 @@
       id: null,
       token: null,
       name: "Mon espace",
+      bio: null,
       avatar: null,
       hasPassword: false,
       hasRecoveryKey: false,
@@ -543,6 +589,7 @@
           id: saved.id,
           token: saved.token,
           name: typeof saved.name === "string" ? saved.name : "Mon espace",
+          bio: null,
           avatar: null,
           hasPassword: false,
           hasRecoveryKey: false,
@@ -913,7 +960,6 @@
       return;
     }
     if (pushNeedsInstall()) {
-      showToast("Ajoutez Chathouz à l’écran d’accueil pour activer les notifications.");
       updateNotificationUi();
       return;
     }
@@ -947,7 +993,6 @@
       pushSubscription = subscription;
       pushStatus = "synced";
       setNotificationsPreference(true);
-      showToast("Notifications push activées.");
     } catch (error) {
       console.warn("Activation des notifications push impossible.", error);
       pushStatus = "error";
@@ -967,7 +1012,7 @@
   }
 
   async function disablePush(options = {}) {
-    const { silent = false, deleteServer = true } = options;
+    const { deleteServer = true } = options;
     if (pushBusy) return;
     pushBusy = true;
     updateNotificationUi();
@@ -988,7 +1033,6 @@
       setNotificationsPreference(false);
       pushBusy = false;
       updateNotificationUi();
-      if (!silent) showToast("Notifications désactivées.");
     }
   }
 
@@ -1206,8 +1250,7 @@
     deferredInstallPrompt = null;
     promptEvent.prompt();
     try {
-      const choice = await promptEvent.userChoice;
-      if (choice && choice.outcome === "accepted") showToast("Installation de Chathouz lancée.");
+      await promptEvent.userChoice;
     } catch (error) {
       console.warn("Invite d’installation impossible.", error);
     }
@@ -1578,6 +1621,12 @@
     profilePhotoInput.disabled = !ready || !connectionAvailable;
     openAccountModal.disabled = !ready || !connectionAvailable;
     profileOpenButton.disabled = !ready || !connectionAvailable;
+    chatProfileButton.disabled = !ready || !connectionAvailable || !currentContact();
+    viewContactProfileButton.disabled = !ready || !connectionAvailable || !currentContact();
+    contactList.querySelectorAll(".contact-profile-trigger").forEach((button) => {
+      button.disabled = !ready || !connectionAvailable;
+    });
+    updateProfileDialogAvailability();
     suggestionList.querySelectorAll(".suggestion-add").forEach((button) => {
       button.disabled = !ready || !connectionAvailable;
     });
@@ -2189,6 +2238,7 @@
 
     for (const contact of state.contacts) {
       const item = document.createElement("li");
+      item.className = "contact-row";
       const button = document.createElement("button");
       button.type = "button";
       button.className = "contact-item" +
@@ -2249,7 +2299,16 @@
           handleConversationFailure(contact.id, error);
         });
       });
-      item.append(button);
+      const profileTrigger = document.createElement("button");
+      profileTrigger.type = "button";
+      profileTrigger.className = "contact-profile-trigger";
+      profileTrigger.disabled = !ready || !connectionAvailable;
+      profileTrigger.setAttribute("aria-label", "Voir le profil de " + contact.name);
+      profileTrigger.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openContactProfile(contact.id);
+      });
+      item.append(button, profileTrigger);
       contactList.append(item);
     }
   }
@@ -2665,6 +2724,18 @@
     });
     actions.append(reactBtn);
 
+    if (message.type === "text") {
+      const translate = document.createElement("button");
+      translate.type = "button";
+      translate.className = "message-action";
+      translate.textContent = "Traduire";
+      translate.setAttribute("aria-label", "Traduire ce message");
+      translate.addEventListener("click", () => {
+        openAssistantDialog({ task: "translate", text: message.content, origin: "message" });
+      });
+      actions.append(translate);
+    }
+
     if (outgoing && canManageMessage(message)) {
       if (message.type === "text") {
         const edit = document.createElement("button");
@@ -2864,6 +2935,12 @@
     contactList.querySelectorAll(".contact-item").forEach((button) => {
       button.disabled = !ready || !connectionAvailable;
     });
+    contactList.querySelectorAll(".contact-profile-trigger").forEach((button) => {
+      button.disabled = !ready || !connectionAvailable;
+    });
+    chatProfileButton.disabled = !currentContact() || !ready || !connectionAvailable;
+    viewContactProfileButton.disabled = !currentContact() || !ready || !connectionAvailable;
+    updateProfileDialogAvailability();
     renderContacts();
     renderFriendRequests();
     renderFriendSuggestions();
@@ -3046,7 +3123,6 @@
         ...state.outgoingRequests.filter((request) => request.userId !== suggestion.id)
       ];
       render();
-      showToast("Demande envoyée à " + suggestion.name + ".");
       try {
         await syncFriendRequests(false);
       } catch (error) {
@@ -3075,10 +3151,6 @@
     if (!Array.isArray(response.suggestions)) {
       throw new Error("Le serveur a renvoyé une liste de suggestions invalide.");
     }
-    const previousIncomingIds = new Set(state.incomingRequests.map((request) => request.id));
-    const previousOutgoingStatuses = new Map(
-      state.outgoingRequests.map((request) => [request.id, request.status])
-    );
     const oldContacts = new Map(state.contacts.map((contact) => [contact.id, contact]));
     const hasNewUnreadMessages = notify && response.friends.some((friend) => {
       if (friend.id === state.selectedId) return false;
@@ -3124,6 +3196,7 @@
     if (!state.contacts.some((contact) => contact.id === state.selectedId)) {
       state.selectedId = null;
     }
+    closeContactProfileIfUnavailable();
 
     for (const contact of state.contacts) {
       if (contact.avatarVersion && !contact.avatarLoaded && !contact.avatarLoading) {
@@ -3136,21 +3209,7 @@
       render();
     }
 
-    if (notify) {
-      if (hasNewUnreadMessages) playMessageSound();
-      const newRequests = response.incoming.filter((request) => !previousIncomingIds.has(request.id));
-      if (newRequests.length === 1) {
-        showToast(newRequests[0].name + " veut vous ajouter comme ami(e).");
-      } else if (newRequests.length > 1) {
-        showToast(newRequests.length + " nouvelles demandes d’amitié.");
-      }
-      const newlyRejected = response.outgoing.filter((request) =>
-        request.status === "rejected" && previousOutgoingStatuses.get(request.id) === "pending"
-      );
-      if (newlyRejected.length === 1) {
-        showToast(newlyRejected[0].name + " a refusé votre demande d’amitié.");
-      }
-    }
+    if (notify && hasNewUnreadMessages) playMessageSound();
     setConnection("online", connectionLabel());
   }
 
@@ -3218,6 +3277,7 @@
       editingMessageId = null;
       discardVoiceRecording();
       if (accountDialog.open) accountDialog.close();
+      closeProfileDialogs();
       rememberAccountId(state.id);
       state = createEmptyState();
       localStorage.removeItem(STORAGE_KEY);
@@ -3266,13 +3326,365 @@
       persist();
       profileName.textContent = state.name;
       renderAvatar(myAvatar, state.name, state.avatar);
+      renderProfileDialogIdentity();
       closeProfileNameEditor();
-      showToast("Votre nom a été modifié.");
     } catch (error) {
       console.error("Impossible de modifier le nom du profil.", error);
       if (error.status === 400) showToast(error.message);
       else handleServerFailure(error, "Impossible de modifier votre nom.");
     }
+  }
+
+  let profileDialogRequestToken = 0;
+  let profileSaving = false;
+  let contactProfileRequestToken = 0;
+  let contactProfileContactId = null;
+
+  function updateProfileDialogAvailability() {
+    const available = ready && connectionAvailable;
+    profileDialogNameInput.disabled = !available;
+    profileBioInput.disabled = !available;
+    profileSubmit.disabled = profileSaving || !available;
+    profileDialogPhotoButton.disabled = profileSaving || !available;
+    profileDialogAvatar.disabled = profileSaving || !available;
+  }
+
+  function updateProfileBioCounter() {
+    profileBioCounter.textContent = Array.from(profileBioInput.value).length + " / 160";
+  }
+
+  function renderProfileDialogIdentity() {
+    profileDialogName.textContent = state.name || "Mon espace";
+    profileDialogId.textContent = state.id || "";
+    renderAvatar(profileDialogAvatar, state.name, state.avatar);
+    profileDialogAvatar.style.background = colorFor(state.id || "moi");
+  }
+
+  function openProfileDialogModal() {
+    if (!state.id) return;
+    profileFeedback.hidden = true;
+    profileDialogNameInput.value = state.name || "";
+    profileBioInput.value = state.bio || "";
+    updateProfileBioCounter();
+    renderProfileDialogIdentity();
+    updateProfileDialogAvailability();
+    if (!profileDialog.open) profileDialog.showModal();
+    refreshProfileDialog(profileDialogNameInput.value, profileBioInput.value).catch((error) => {
+      console.warn("Actualisation du profil impossible.", error);
+    });
+  }
+
+  async function refreshProfileDialog(initialName, initialBio) {
+    const token = ++profileDialogRequestToken;
+    try {
+      const account = await api("/me");
+      if (token !== profileDialogRequestToken || !profileDialog.open) return;
+      state.name = account.name;
+      state.bio = account.bio || null;
+      state.avatar = account.avatar || null;
+      if (profileDialogNameInput.value === initialName) profileDialogNameInput.value = state.name;
+      if (profileBioInput.value === initialBio) profileBioInput.value = state.bio || "";
+      updateProfileBioCounter();
+      renderProfileDialogIdentity();
+      persist();
+      render();
+    } catch (error) {
+      if (error.status === 401) handleServerFailure(error, "Impossible d’actualiser votre profil.");
+    }
+  }
+
+  async function saveProfileForm(event) {
+    event.preventDefault();
+    const name = profileDialogNameInput.value.trim().replace(/\s+/g, " ");
+    if (!name || Array.from(name).length > 24) {
+      profileFeedback.textContent = "Le nom doit contenir de 1 à 24 caractères.";
+      profileFeedback.hidden = false;
+      profileDialogNameInput.focus();
+      return;
+    }
+    const bio = profileBioInput.value.replace(/\s+/g, " ").trim();
+    if (Array.from(bio).length > 160) {
+      profileFeedback.textContent = "La description ne doit pas dépasser 160 caractères.";
+      profileFeedback.hidden = false;
+      profileBioInput.focus();
+      return;
+    }
+
+    const nameChanged = name !== state.name;
+    const bioChanged = bio !== (state.bio || "");
+    if (!nameChanged && !bioChanged) {
+      profileDialog.close();
+      return;
+    }
+
+    profileSaving = true;
+    profileFeedback.hidden = true;
+    updateProfileDialogAvailability();
+    try {
+      if (nameChanged) {
+        const account = await api("/me", {
+          method: "PATCH",
+          body: JSON.stringify({ name })
+        });
+        state.name = account.name;
+        profileDialogNameInput.value = state.name;
+      }
+      if (bioChanged) {
+        const account = await api("/me/bio", {
+          method: "PATCH",
+          body: JSON.stringify({ bio })
+        });
+        state.bio = account.bio;
+        profileBioInput.value = state.bio || "";
+      }
+      updateProfileBioCounter();
+      renderProfileDialogIdentity();
+      persist();
+      render();
+      profileDialog.close();
+    } catch (error) {
+      console.error("Impossible d'enregistrer le profil.", error);
+      profileFeedback.textContent = formatAuthError(error, "Impossible d’enregistrer votre profil.");
+      profileFeedback.hidden = false;
+    } finally {
+      profileSaving = false;
+      updateProfileDialogAvailability();
+    }
+  }
+
+  function resetContactProfileStatus() {
+    contactProfileStatus.hidden = true;
+    contactProfileStatus.textContent = "";
+    contactProfileStatus.classList.remove("alert");
+  }
+
+  function showContactProfileStatus(message, isError) {
+    contactProfileStatus.textContent = message;
+    contactProfileStatus.hidden = false;
+    contactProfileStatus.classList.toggle("alert", Boolean(isError));
+  }
+
+  function renderContactProfileIdentity(source) {
+    renderAvatar(contactProfileAvatar, source.name, source.avatar);
+    contactProfileAvatar.style.background = colorFor(source.id);
+    contactProfileName.textContent = source.name;
+    contactProfileId.textContent = source.id;
+    contactProfilePresence.textContent = source.isOnline ? "En ligne" : "Hors ligne";
+    contactProfilePresence.classList.toggle("online", Boolean(source.isOnline));
+  }
+
+  function openContactProfile(contactId) {
+    if (!ready || !connectionAvailable) return;
+    const contact = state.contacts.find((entry) => entry.id === contactId);
+    if (!contact) {
+      showToast("Cette personne ne fait plus partie de vos amis.");
+      return;
+    }
+    const token = ++contactProfileRequestToken;
+    contactProfileContactId = contactId;
+    renderContactProfileIdentity(contact);
+    contactProfileBio.textContent = "Chargement…";
+    contactProfileBio.classList.add("empty");
+    resetContactProfileStatus();
+    openContactConversationButton.disabled = false;
+    if (!contactProfileDialog.open) contactProfileDialog.showModal();
+    loadContactProfile(contactId, token).catch((error) => {
+      console.warn("Chargement du profil impossible.", error);
+    });
+  }
+
+  async function loadContactProfile(contactId, token) {
+    try {
+      const profile = await api("/users/" + encodeURIComponent(contactId));
+      if (token !== contactProfileRequestToken || !contactProfileDialog.open) return;
+      if (profile.isFriend !== true) {
+        contactProfileBio.textContent = "";
+        openContactConversationButton.disabled = true;
+        showContactProfileStatus("Cette personne ne fait plus partie de vos amis.", true);
+        syncFriendRequests(false).catch(() => {});
+        return;
+      }
+      renderContactProfileIdentity({
+        id: contactId,
+        name: profile.name,
+        avatar: profile.avatar || null,
+        isOnline: profile.isOnline === true
+      });
+      contactProfileBio.textContent = profile.bio || "Aucune description pour le moment.";
+      contactProfileBio.classList.toggle("empty", !profile.bio);
+      resetContactProfileStatus();
+      openContactConversationButton.disabled = false;
+      const contact = state.contacts.find((entry) => entry.id === contactId);
+      if (contact) {
+        contact.name = profile.name;
+        contact.avatar = profile.avatar || null;
+        contact.avatarVersion = profile.avatarVersion || null;
+        contact.avatarLoaded = true;
+        persist();
+        render();
+      }
+    } catch (error) {
+      if (token !== contactProfileRequestToken || !contactProfileDialog.open) return;
+      if (error.status === 401) {
+        handleServerFailure(error, "Impossible de charger ce profil.");
+        return;
+      }
+      openContactConversationButton.disabled = error.status === 403 || error.status === 404;
+      contactProfileBio.textContent = "";
+      if (error.status === 403 || error.status === 404) {
+        showContactProfileStatus("Cette personne ne fait plus partie de vos amis.", true);
+        syncFriendRequests(false).catch(() => {});
+      } else {
+        showContactProfileStatus("Impossible de charger ce profil.", true);
+      }
+    }
+  }
+
+  function closeProfileDialogs() {
+    profileDialogRequestToken += 1;
+    contactProfileRequestToken += 1;
+    contactProfileContactId = null;
+    if (profileDialog.open) profileDialog.close();
+    if (contactProfileDialog.open) contactProfileDialog.close();
+  }
+
+  function closeContactProfileIfUnavailable() {
+    if (!contactProfileDialog.open || !contactProfileContactId) return;
+    if (state.contacts.some((contact) => contact.id === contactProfileContactId)) return;
+    contactProfileRequestToken += 1;
+    contactProfileContactId = null;
+    contactProfileDialog.close();
+    showToast("Cette personne ne fait plus partie de vos amis.");
+  }
+
+  function updateAssistantCount() {
+    assistantCount.textContent = Array.from(assistantInput.value).length + " / 2000";
+  }
+
+  function clearAssistantResult() {
+    assistantRequestToken += 1;
+    assistantLastResult = "";
+    assistantResultText.textContent = "";
+    assistantResult.hidden = true;
+    assistantRun.disabled = false;
+  }
+
+  function setAssistantFeedback(message = "", kind = "") {
+    assistantFeedback.textContent = message;
+    assistantFeedback.classList.toggle("error", kind === "error");
+  }
+
+  function setAssistantTask(task) {
+    assistantActiveTask = ["correct", "translate", "suggest"].includes(task) ? task : "correct";
+    for (const button of assistantTasks) {
+      const active = button.dataset.assistantTask === assistantActiveTask;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+    }
+    assistantLanguageField.hidden = assistantActiveTask !== "translate";
+    assistantSourceField.hidden = assistantActiveTask === "suggest";
+    assistantContext.hidden = assistantActiveTask !== "suggest";
+    setAssistantFeedback("");
+    clearAssistantResult();
+    if (assistantActiveTask === "correct") {
+      assistantInputLabel.textContent = "Votre message";
+      assistantHelp.textContent = "L’assistant corrige l’orthographe et la grammaire sans changer le sens.";
+      assistantRun.textContent = "Corriger le message";
+    } else if (assistantActiveTask === "translate") {
+      assistantInputLabel.textContent = "Texte à traduire";
+      assistantHelp.textContent = "La traduction conserve le ton, les emojis et les retours à la ligne.";
+      assistantRun.textContent = "Traduire le message";
+    } else {
+      assistantHelp.textContent = "L’assistant propose une réponse courte à partir du dernier message reçu.";
+      assistantRun.textContent = "Suggérer une réponse";
+    }
+  }
+
+  function openAssistantDialog({ task = "correct", text = "", origin = "composer" } = {}) {
+    if (!currentContact()) {
+      showToast("Ouvrez une conversation pour utiliser l’assistant.");
+      return;
+    }
+    closeReactionPicker(false);
+    emojiPicker.hidden = true;
+    assistantInput.value = origin === "composer" ? messageInput.value : (text || "");
+    updateAssistantCount();
+    setAssistantTask(task);
+    if (assistantActiveTask === "suggest") assistantInput.value = "";
+    assistantUse.textContent = origin === "message" ? "Insérer dans le message" : "Utiliser";
+    if (!assistantDialog.open) assistantDialog.showModal();
+    setTimeout(() => {
+      if (assistantActiveTask === "suggest") assistantRun.focus();
+      else assistantInput.focus();
+    }, 0);
+  }
+
+  function closeAssistantDialog() {
+    assistantRequestToken += 1;
+    assistantRun.disabled = false;
+    if (assistantDialog.open) assistantDialog.close();
+  }
+
+  async function runAssistant() {
+    const contact = currentContact();
+    if (!contact) {
+      showToast("Ouvrez une conversation pour utiliser l’assistant.");
+      return;
+    }
+    const task = assistantActiveTask;
+    const payload = { task };
+    if (task === "suggest") {
+      payload.contactId = contact.id;
+    } else {
+      const text = assistantInput.value.trim();
+      if (!text) {
+        setAssistantFeedback("Indiquez le texte à traiter.", "error");
+        assistantInput.focus();
+        return;
+      }
+      payload.text = text;
+      if (task === "translate") payload.target = assistantLanguage.value;
+    }
+
+    const token = ++assistantRequestToken;
+    const label = assistantRun.textContent;
+    assistantRun.disabled = true;
+    assistantRun.textContent = "L’assistant réfléchit…";
+    setAssistantFeedback("");
+    assistantResult.hidden = true;
+    assistantLastResult = "";
+    try {
+      const result = await api("/ai/assist", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        timeoutMs: 45000
+      });
+      if (token !== assistantRequestToken) return;
+      assistantLastResult = result.text;
+      assistantResultText.textContent = result.text;
+      assistantResult.hidden = false;
+      assistantResult.scrollIntoView({ block: "nearest" });
+    } catch (error) {
+      if (token !== assistantRequestToken) return;
+      if (error.status === 401) {
+        handleExpiredSession("Votre session a expiré ou a été déconnectée. Reconnectez-vous.");
+        return;
+      }
+      setAssistantFeedback(error.message || "L’assistant est momentanément indisponible.", "error");
+    } finally {
+      if (token === assistantRequestToken) {
+        assistantRun.disabled = false;
+        assistantRun.textContent = label;
+      }
+    }
+  }
+
+  function useAssistantResult() {
+    if (!assistantLastResult) return;
+    messageInput.value = assistantLastResult;
+    messageInput.dispatchEvent(new Event("input", { bubbles: true }));
+    closeAssistantDialog();
+    setTimeout(() => messageInput.focus(), 0);
   }
 
   let avatarEditor = null;
@@ -3323,6 +3735,7 @@
     profilePhotoInput.value = "";
     myAvatar.disabled = !ready || !connectionAvailable;
     profilePhotoInput.disabled = !ready || !connectionAvailable;
+    updateProfileDialogAvailability();
   }
 
   async function openAvatarEditor(file) {
@@ -3368,9 +3781,9 @@
       });
       state.avatar = result.avatar;
       renderAvatar(myAvatar, state.name, state.avatar);
+      renderProfileDialogIdentity();
       closeAvatarEditor();
       await syncFriendRequests(false);
-      showToast("Photo de profil mise à jour.");
     } catch (error) {
       console.error("Impossible de modifier la photo de profil.", error);
       if (error.status === 400 || error.status === 413) showToast(error.message);
@@ -3380,10 +3793,9 @@
     }
   }
 
-  async function copyText(text, successMessage, fallbackMessage) {
+  async function copyText(text, fallbackMessage) {
     try {
       await navigator.clipboard.writeText(text);
-      showToast(successMessage);
     } catch (error) {
       console.error("Impossible de copier dans le presse-papiers.", error);
       showToast(fallbackMessage);
@@ -3526,6 +3938,7 @@
           id: account.id,
           token: account.token,
           name: account.name,
+          bio: account.bio || null,
           hasPassword: account.hasPassword === true,
           hasRecoveryKey: account.hasRecoveryKey === true,
           activeDevice: account.activeDevice || null
@@ -3603,6 +4016,7 @@
         id: account.id,
         token: account.token,
         name: account.name,
+        bio: account.bio || null,
         avatar: account.avatar || null,
         hasPassword: account.hasPassword === true,
         hasRecoveryKey: account.hasRecoveryKey === true,
@@ -3610,9 +4024,6 @@
         sessionCreatedAt: account.sessionCreatedAt || null
       };
       persist();
-      if (account.replacedInactiveSession) {
-        showToast("Connexion réussie. L’ancienne session inactive a été fermée.");
-      }
       if (account.needsOnboarding === true) {
         setAuthView("register", { legacyOnboarding: true });
         onboardingNameInput.focus();
@@ -3664,6 +4075,7 @@
         id: account.id,
         token: account.token,
         name: account.name,
+        bio: account.bio || null,
         avatar: account.avatar || null,
         hasPassword: true,
         hasRecoveryKey: true,
@@ -3823,7 +4235,6 @@
         accountNewRecoveryKey.textContent = result.recoveryKey;
         accountNewRecoveryResult.hidden = false;
       }
-      showToast("Mot de passe enregistré.");
     } catch (error) {
       console.error("Impossible de mettre à jour le mot de passe.", error);
       accountPasswordFeedback.textContent = formatAuthError(error, "Impossible de joindre le serveur.");
@@ -3851,7 +4262,6 @@
       regenerateRecoveryForm.reset();
       accountNewRecoveryKey.textContent = result.recoveryKey;
       accountNewRecoveryResult.hidden = false;
-      showToast("Nouvelle clé de secours générée.");
     } catch (error) {
       console.error("Impossible de régénérer la clé de secours.", error);
       regenerateRecoveryFeedback.textContent = formatAuthError(error, "Impossible de joindre le serveur.");
@@ -3877,11 +4287,12 @@
 
     discardVoiceRecording();
 
-    await disablePush({ silent: true, deleteServer: false });
+    await disablePush({ deleteServer: false });
     ready = false;
     disconnectRealtime();
     editingMessageId = null;
     if (accountDialog.open) accountDialog.close();
+    closeProfileDialogs();
     try {
       await api("/auth/logout", { method: "POST", body: "{}" });
     } catch (error) {
@@ -3954,7 +4365,6 @@
     if (!trimmed) { showToast("Indiquez un motif."); return; }
     try {
       await api("/reports", { method: "POST", body: JSON.stringify({ userId, reason: trimmed }) });
-      showToast("Signalement envoyé. Merci.");
     } catch (error) {
       console.error("Impossible d'envoyer le signalement.", error);
       handleServerFailure(error, "Impossible d'envoyer le signalement.");
@@ -3973,9 +4383,6 @@
         persist();
         render();
         await syncConversation(request.userId);
-        showToast("Vous êtes maintenant ami(e) avec " + request.name + ".");
-      } else {
-        showToast("Demande refusée. Vous pourrez toujours l’approuver plus tard.");
       }
     } catch (error) {
       console.error("Impossible de traiter la demande d’amitié.", error);
@@ -3992,7 +4399,6 @@
       state.outgoingRequests = state.outgoingRequests.filter((entry) => entry.id !== request.id);
       persist();
       render();
-      showToast("Demande d’ami annulée.");
     } catch (error) {
       console.error("Impossible d’annuler la demande d’amitié.", error);
       if (error.status === 404 || error.status === 409) {
@@ -4152,6 +4558,7 @@
           const account = await api("/me");
           if (account.id !== state.id) throw new Error("Le compte ne correspond pas à cette session.");
           state.name = account.name;
+          state.bio = account.bio || null;
           state.avatar = account.avatar || null;
           state.hasPassword = account.hasPassword === true;
           state.hasRecoveryKey = account.hasRecoveryKey === true;
@@ -4646,9 +5053,6 @@
         contactId: session.contactId,
         timeoutMs: VOICE_UPLOAD_TIMEOUT_MS
       });
-      if (session.contactId && state.selectedId !== session.contactId) {
-        showToast("Note vocale envoyée à " + (session.contactName || "votre contact") + ".");
-      }
     } catch (error) {
       console.error("Impossible d’envoyer la note vocale.", error);
       if (error && (error.status === 403 || error.status === 404) && session.contactId) {
@@ -4663,19 +5067,19 @@
   }
 
   document.getElementById("copyId").addEventListener("click", () => {
-    copyText(state.id, "Identifiant copié !", "La copie n'est pas disponible. Votre code est " + state.id);
+    copyText(state.id, "La copie n'est pas disponible. Votre code est " + state.id);
   });
   copyCreatedId.addEventListener("click", () => {
-    copyText(createdAccountId.textContent, "Identifiant copié !", "Votre code est " + createdAccountId.textContent);
+    copyText(createdAccountId.textContent, "Votre code est " + createdAccountId.textContent);
   });
   copyCreatedRecoveryKey.addEventListener("click", () => {
-    copyText(createdRecoveryKey.textContent, "Clé de secours copiée !", "Clé : " + createdRecoveryKey.textContent);
+    copyText(createdRecoveryKey.textContent, "Clé : " + createdRecoveryKey.textContent);
   });
   copyAccountModalId.addEventListener("click", () => {
-    copyText(accountModalId.textContent, "Identifiant copié !", "Votre code est " + accountModalId.textContent);
+    copyText(accountModalId.textContent, "Votre code est " + accountModalId.textContent);
   });
   copyAccountNewRecoveryKey.addEventListener("click", () => {
-    copyText(accountNewRecoveryKey.textContent, "Clé de secours copiée !", "Clé : " + accountNewRecoveryKey.textContent);
+    copyText(accountNewRecoveryKey.textContent, "Clé : " + accountNewRecoveryKey.textContent);
   });
 
   form.addEventListener("submit", (event) => {
@@ -4744,7 +5148,78 @@
   });
 
   openAccountModal.addEventListener("click", openAccountDialogModal);
-  profileOpenButton.addEventListener("click", openAccountDialogModal);
+  profileOpenButton.addEventListener("click", openProfileDialogModal);
+  closeProfileDialogBtn.addEventListener("click", () => profileDialog.close());
+  profileDialog.addEventListener("cancel", () => {
+    profileDialogRequestToken += 1;
+  });
+  profileDialog.addEventListener("close", () => {
+    profileDialogRequestToken += 1;
+  });
+  profileDialog.addEventListener("click", (event) => {
+    if (event.target === profileDialog) profileDialog.close();
+  });
+  profileForm.addEventListener("submit", saveProfileForm);
+  profileBioInput.addEventListener("input", updateProfileBioCounter);
+  profileDialogAvatar.addEventListener("click", () => profilePhotoInput.click());
+  profileDialogPhotoButton.addEventListener("click", () => profilePhotoInput.click());
+  chatProfileButton.addEventListener("click", () => {
+    const contact = currentContact();
+    if (contact) openContactProfile(contact.id);
+  });
+  viewContactProfileButton.addEventListener("click", () => {
+    closeChatMenu();
+    const contact = currentContact();
+    if (contact) openContactProfile(contact.id);
+  });
+  closeContactProfileDialogBtn.addEventListener("click", () => contactProfileDialog.close());
+  closeContactProfileButton.addEventListener("click", () => contactProfileDialog.close());
+  contactProfileDialog.addEventListener("click", (event) => {
+    if (event.target === contactProfileDialog) contactProfileDialog.close();
+  });
+  contactProfileDialog.addEventListener("close", () => {
+    contactProfileRequestToken += 1;
+    contactProfileContactId = null;
+  });
+  assistantButton.addEventListener("click", () => {
+    openAssistantDialog({ task: "correct", origin: "composer" });
+  });
+  closeAssistantDialogBtn.addEventListener("click", closeAssistantDialog);
+  assistantDialog.addEventListener("cancel", () => {
+    assistantRequestToken += 1;
+  });
+  assistantDialog.addEventListener("close", () => {
+    assistantRequestToken += 1;
+  });
+  assistantDialog.addEventListener("click", (event) => {
+    if (event.target === assistantDialog) closeAssistantDialog();
+  });
+  for (const button of assistantTasks) {
+    button.addEventListener("click", () => setAssistantTask(button.dataset.assistantTask));
+  }
+  assistantInput.addEventListener("input", () => {
+    updateAssistantCount();
+    clearAssistantResult();
+    setAssistantFeedback("");
+  });
+  assistantLanguage.addEventListener("change", () => {
+    clearAssistantResult();
+    setAssistantFeedback("");
+  });
+  assistantRun.addEventListener("click", runAssistant);
+  assistantCopy.addEventListener("click", () => {
+    if (!assistantLastResult) return;
+    copyText(assistantLastResult, "Copie impossible. Le résultat reste affiché.");
+  });
+  assistantUse.addEventListener("click", useAssistantResult);
+  openContactConversationButton.addEventListener("click", () => {
+    const contactId = contactProfileContactId;
+    if (!contactId) return;
+    contactProfileDialog.close();
+    selectContact(contactId).catch((error) => {
+      handleConversationFailure(contactId, error);
+    });
+  });
   suggestionsSeeAll.addEventListener("click", () => {
     const expanded = suggestionList.classList.toggle("show-all");
     suggestionsSeeAll.textContent = expanded ? "Voir moins" : "Voir tout ›";
@@ -4909,7 +5384,7 @@
   }
   if (homeCopyCode) {
     homeCopyCode.addEventListener("click", () => {
-      copyText(state.id, "Identifiant copié !", "La copie n'est pas disponible. Votre code est " + state.id);
+      copyText(state.id, "La copie n'est pas disponible. Votre code est " + state.id);
     });
   }
   document.getElementById("backButton").addEventListener("click", () => {
@@ -5126,7 +5601,6 @@
   voiceButton.addEventListener("click", () => {
     if (voiceState === "starting") {
       voiceCancelRequested = true;
-      showToast("Enregistrement annulé.");
       return;
     }
     if (voiceState === "recording") {
@@ -5134,10 +5608,7 @@
       return;
     }
     if (voiceState === "stopping") return;
-    if (voiceState === "sending") {
-      showToast("La note vocale est en cours d’envoi.");
-      return;
-    }
+    if (voiceState === "sending") return;
     startRecording();
   });
   document.addEventListener("pointerdown", unlockMessageSound);
@@ -5155,7 +5626,6 @@
   window.addEventListener("appinstalled", () => {
     deferredInstallPrompt = null;
     updateInstallUi();
-    showToast("Chathouz est installé sur cet appareil.");
   });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", handleServiceWorkerMessage);

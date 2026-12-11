@@ -16,6 +16,19 @@ export function validateName(rawName) {
   return name;
 }
 
+export function validateBio(rawBio) {
+  if (typeof rawBio !== "string") throw new HttpError(400, "Indiquez une bio valide.");
+  if (/[\u0000-\u001f\u007f]/.test(rawBio)) {
+    throw new HttpError(400, "La bio ne peut pas contenir de caractères de contrôle.");
+  }
+  const bio = rawBio.trim().replace(/\s+/g, " ");
+  if (!bio) return null;
+  if (Array.from(bio).length > 160) {
+    throw new HttpError(400, "La bio ne doit pas dépasser 160 caractères.");
+  }
+  return bio;
+}
+
 export function validatePassword(rawPassword, label = "Le mot de passe") {
   if (typeof rawPassword !== "string" || rawPassword.includes("\u0000")) {
     throw new HttpError(400, label + " est invalide.");

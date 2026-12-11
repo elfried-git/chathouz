@@ -13,7 +13,7 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
-    <link rel="stylesheet" href="styles.css?v=20261211-pwa32">
+    <link rel="stylesheet" href="styles.css?v=20261211-pwa36">
   </head>
   <body>
     <div class="app-splash" id="appSplash" aria-busy="true">
@@ -199,16 +199,19 @@
         <div class="conversation" id="conversation" hidden>
           <header class="chat-header">
             <button class="back-button" id="backButton" type="button" aria-label="Retour aux contacts">←</button>
-            <div class="contact-avatar" id="chatAvatar"></div>
-            <div class="chat-person">
-              <strong id="chatName"></strong>
-              <span id="chatId"></span>
-              <span class="chat-presence" id="chatPresence"></span>
-            </div>
+            <button class="chat-profile-button" id="chatProfileButton" type="button" aria-label="Voir le profil du contact">
+              <span class="contact-avatar" id="chatAvatar"></span>
+              <span class="chat-person">
+                <strong id="chatName"></strong>
+                <span id="chatId"></span>
+                <span class="chat-presence" id="chatPresence"></span>
+              </span>
+            </button>
             <div class="contact-header-actions">
               <div class="chat-menu-wrap">
                 <button class="chat-menu-button" id="chatMenuButton" type="button" aria-label="Options du contact" aria-haspopup="menu" aria-expanded="false">⋮</button>
                 <div class="chat-menu" id="chatMenu" role="menu" hidden>
+                  <button class="chat-menu-item" id="viewContactProfileButton" type="button" role="menuitem">Voir le profil</button>
                   <button class="chat-menu-item" id="reportContactButton" type="button" role="menuitem">Signaler</button>
                   <button class="chat-menu-item danger" id="blockContactButton" type="button" role="menuitem">Bloquer</button>
                   <button class="chat-menu-item danger" id="removeFriendButton" type="button" role="menuitem">Supprimer l'ami</button>
@@ -231,6 +234,9 @@
               </button>
               <button class="tool-button voice-button" id="voiceButton" type="button" title="Enregistrer une note vocale" aria-label="Enregistrer une note vocale">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg>
+              </button>
+              <button class="tool-button assistant-button" id="assistantButton" type="button" title="Assistant d’écriture" aria-label="Ouvrir l’assistant d’écriture">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 3 1.4 4.1L16.5 8.5l-4.1 1.4L11 14l-1.4-4.1L5.5 8.5l4.1-1.4L11 3Z"/><path d="m18 14 .9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9.9-2.6Z"/></svg>
               </button>
             </div>
             <label class="sr-only" for="messageInput">Votre message</label>
@@ -368,6 +374,122 @@
       </div>
     </dialog>
 
+    <dialog class="onboarding-dialog profile-dialog" id="profileDialog" aria-labelledby="profileDialogTitle">
+      <div class="onboarding-card">
+        <div class="account-dialog-header">
+          <div>
+            <p class="onboarding-eyebrow">PROFIL</p>
+            <h2 id="profileDialogTitle">Mon profil</h2>
+          </div>
+          <button class="account-close-button" id="closeProfileDialog" type="button" aria-label="Fermer">×</button>
+        </div>
+
+        <div class="profile-dialog-identity">
+          <button class="profile-dialog-avatar" id="profileDialogAvatar" type="button" aria-label="Changer la photo de profil">M</button>
+          <div class="profile-dialog-identity-text">
+            <strong id="profileDialogName">Mon espace</strong>
+            <code id="profileDialogId"></code>
+            <button class="account-secondary-button profile-photo-button" id="profileDialogPhotoButton" type="button">Changer la photo</button>
+          </div>
+        </div>
+
+        <form id="profileForm" novalidate>
+          <label class="profile-field-label" for="profileDialogNameInput">Nom affiché</label>
+          <input class="profile-field-input" id="profileDialogNameInput" name="name" maxlength="24" autocomplete="nickname" placeholder="Votre nom" required>
+
+          <label class="profile-field-label" for="profileBioInput">Description</label>
+          <textarea class="profile-bio-input" id="profileBioInput" name="bio" maxlength="160" rows="4" placeholder="Quelques mots sur vous (facultatif)"></textarea>
+          <div class="profile-bio-meta">
+            <span>Visible uniquement par vos amis.</span>
+            <span id="profileBioCounter">0 / 160</span>
+          </div>
+
+          <p class="onboarding-feedback" id="profileFeedback" role="alert" hidden></p>
+          <button class="onboarding-submit" id="profileSubmit" type="submit">Enregistrer</button>
+        </form>
+      </div>
+    </dialog>
+
+    <dialog class="onboarding-dialog contact-profile-dialog" id="contactProfileDialog" aria-labelledby="contactProfileTitle">
+      <div class="onboarding-card">
+        <div class="account-dialog-header">
+          <div>
+            <p class="onboarding-eyebrow">CONTACT</p>
+            <h2 id="contactProfileTitle">Profil</h2>
+          </div>
+          <button class="account-close-button" id="closeContactProfileDialog" type="button" aria-label="Fermer">×</button>
+        </div>
+
+        <div class="contact-profile-hero">
+          <span class="contact-profile-avatar" id="contactProfileAvatar"></span>
+          <div class="contact-profile-identity">
+            <strong id="contactProfileName"></strong>
+            <code id="contactProfileId"></code>
+            <span class="contact-profile-presence" id="contactProfilePresence"></span>
+          </div>
+        </div>
+
+        <span class="contact-profile-description-label">DESCRIPTION</span>
+        <p class="contact-profile-bio" id="contactProfileBio"></p>
+        <p class="account-status-banner" id="contactProfileStatus" role="status" aria-live="polite" hidden></p>
+
+        <div class="contact-profile-actions">
+          <button class="account-secondary-button" id="openContactConversation" type="button">Ouvrir la conversation</button>
+          <button class="account-secondary-button" id="closeContactProfileButton" type="button">Fermer</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="onboarding-dialog assistant-dialog" id="assistantDialog" aria-labelledby="assistantTitle">
+      <div class="onboarding-card assistant-card">
+        <div class="account-dialog-header">
+          <div>
+            <p class="onboarding-eyebrow">ASSISTANT</p>
+            <h2 id="assistantTitle">Aide à l’écriture</h2>
+          </div>
+          <button class="account-close-button" id="closeAssistantDialog" type="button" aria-label="Fermer">×</button>
+        </div>
+
+        <div class="assistant-tasks" role="tablist" aria-label="Action de l’assistant">
+          <button class="assistant-task active" id="assistantCorrectTask" type="button" role="tab" aria-selected="true" data-assistant-task="correct">Corriger</button>
+          <button class="assistant-task" id="assistantTranslateTask" type="button" role="tab" aria-selected="false" data-assistant-task="translate">Traduire</button>
+          <button class="assistant-task" id="assistantSuggestTask" type="button" role="tab" aria-selected="false" data-assistant-task="suggest">Suggérer</button>
+        </div>
+
+        <div class="assistant-language" id="assistantLanguageField" hidden>
+          <label class="profile-field-label" for="assistantLanguage">Traduire vers</label>
+          <select id="assistantLanguage">
+            <option value="en">Anglais</option>
+            <option value="es">Espagnol</option>
+            <option value="fr">Français</option>
+            <option value="pt">Portugais</option>
+          </select>
+        </div>
+
+        <div id="assistantSourceField">
+          <label class="profile-field-label" for="assistantInput" id="assistantInputLabel">Votre message</label>
+          <textarea class="profile-bio-input assistant-input" id="assistantInput" rows="4" maxlength="2000" placeholder="Écrivez ou collez le texte à traiter…"></textarea>
+          <p class="assistant-count" id="assistantCount">0 / 2000</p>
+        </div>
+
+        <p class="assistant-context" id="assistantContext" hidden>La suggestion s’appuie sur les douze derniers messages de cette conversation.</p>
+        <p class="assistant-help" id="assistantHelp">L’assistant corrige l’orthographe et la grammaire sans changer le sens.</p>
+        <p class="assistant-disclosure">Le texte est transmis à Cloudflare Workers AI uniquement lorsque vous lancez l’action.</p>
+
+        <button class="onboarding-submit assistant-run" id="assistantRun" type="button">Corriger le message</button>
+        <p class="form-feedback assistant-feedback" id="assistantFeedback" aria-live="polite"></p>
+
+        <section class="assistant-result" id="assistantResult" aria-live="polite" hidden>
+          <span class="contact-profile-description-label">RÉSULTAT</span>
+          <p class="assistant-result-text" id="assistantResultText"></p>
+          <div class="assistant-result-actions">
+            <button class="account-secondary-button" id="assistantCopy" type="button">Copier</button>
+            <button class="onboarding-submit" id="assistantUse" type="button">Utiliser</button>
+          </div>
+        </section>
+      </div>
+    </dialog>
+
     <dialog class="onboarding-dialog account-dialog" id="accountDialog" aria-labelledby="accountDialogTitle">
       <div class="onboarding-card">
         <div class="account-dialog-header">
@@ -443,6 +565,14 @@
           </div>
         </div>
 
+        <div class="account-section-form account-data-section">
+          <h3 class="account-section-title">Traitement et conservation des données</h3>
+          <p class="account-data-copy">Chathouz n’enregistre pas vos données uniquement sur cet appareil. Les comptes, profils (nom, description, photo), messages, réactions, relations d’amis, blocages, signalements et abonnements aux notifications sont traités et conservés sur l’infrastructure Cloudflare (base D1 et stockage R2) afin de synchroniser vos conversations. Les messages ne sont pas chiffrés de bout en bout : l’exploitant et Cloudflare peuvent techniquement y accéder. Aucun outil de publicité, de mesure d’audience ou de traçage n’est utilisé.</p>
+          <p class="account-data-copy">Lorsque vous utilisez l’assistant d’écriture, le texte concerné est transmis à Cloudflare Workers AI pour générer la correction, la traduction ou la suggestion. Pour une suggestion, les douze derniers messages de la conversation ouverte sont transmis. L’assistant n’est jamais déclenché automatiquement et Chathouz ne conserve ni la demande ni le résultat en base.</p>
+          <p class="account-data-copy">Sur cet appareil, le navigateur conserve le jeton de session, votre identifiant, votre nom, la liste de vos contacts, la dernière conversation ouverte, vos réactions récentes et votre préférence de notifications. Les messages ne sont pas enregistrés dans ce stockage local. Le service worker met en cache l’interface, et les médias consultés peuvent rester jusqu’à une heure dans le cache HTTP.</p>
+          <p class="account-data-copy">Un message peut être supprimé pendant les 20 minutes suivant son envoi ; son contenu et sa pièce jointe sont alors effacés, mais une entrée technique sans contenu subsiste. Une photo de profil remplacée est supprimée du stockage. Retirer un ami ou bloquer quelqu’un ne supprime pas les messages et médias déjà échangés. Il n’existe pas encore de suppression de compte ni de purge automatique : les données sont conservées sans durée fixe. Une demande d’effacement doit être adressée à l’exploitant. Les notifications push transmettent au service du navigateur le nom de l’expéditeur et un aperçu de 120 caractères maximum.</p>
+        </div>
+
         <div class="account-footer-actions">
           <button class="account-danger-button" id="logoutAccountButton" type="button">Se déconnecter</button>
         </div>
@@ -489,6 +619,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=20261211-pwa32"></script>
+    <script src="app.js?v=20261211-pwa36"></script>
   </body>
 </html>
