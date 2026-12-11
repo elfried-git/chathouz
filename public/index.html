@@ -13,7 +13,7 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
-    <link rel="stylesheet" href="styles.css?v=20261211-pwa36">
+    <link rel="stylesheet" href="styles.css?v=20261211-pwa38">
   </head>
   <body>
     <div class="app-splash" id="appSplash" aria-busy="true">
@@ -249,7 +249,7 @@
             <span class="recording-dot" aria-hidden="true"></span>
             <span class="recording-label" id="recordingLabel">Enregistrement</span>
             <span class="recording-time" id="recordingTime">0:00 / 0:20</span>
-            <div class="recording-meter" aria-hidden="true"><span class="recording-meter-fill" id="recordingMeterFill"></span></div>
+            <div class="recording-wave" id="recordingWave" aria-hidden="true"></div>
           </div>
           <p class="composer-note" id="recordingHint">Entrée pour envoyer</p>
         </div>
@@ -522,6 +522,12 @@
         </div>
 
         <div class="account-section-form">
+          <h3 class="account-section-title">Ne pas déranger</h3>
+          <p class="account-status-banner" id="dndStatus">Le téléphone peut sonner ou vibrer à chaque message.</p>
+          <button class="account-secondary-button" id="dndToggleButton" type="button" aria-pressed="false">Activer le mode Ne pas déranger</button>
+        </div>
+
+        <div class="account-section-form">
           <h3 class="account-section-title">Application</h3>
           <p class="account-status-banner" id="installAppStatus">Installez Chathouz sur votre écran d’accueil pour un accès rapide.</p>
           <button class="account-secondary-button" id="installAppButton" type="button" hidden>Installer Chathouz</button>
@@ -619,6 +625,6 @@
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=20261211-pwa36"></script>
+    <script src="app.js?v=20261211-pwa38"></script>
   </body>
 </html>

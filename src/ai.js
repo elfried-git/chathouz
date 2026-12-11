@@ -64,6 +64,7 @@ export function buildAssistantRequest({ task, text, target, context }) {
   }
 
   const source = normalizeAssistantText(text);
+  const outputTokens = Math.min(800, Math.max(160, Array.from(source).length * 3 + 80));
   if (task === "translate") {
     const language = normalizeAssistantTarget(target);
     return {
@@ -80,7 +81,7 @@ export function buildAssistantRequest({ task, text, target, context }) {
           ].join("\n")
         }
       ],
-      max_tokens: 800,
+      max_tokens: outputTokens,
       temperature: 0.1
     };
   }
@@ -100,7 +101,7 @@ export function buildAssistantRequest({ task, text, target, context }) {
         ].join("\n")
       }
     ],
-    max_tokens: 800,
+    max_tokens: outputTokens,
     temperature: 0.1
   };
 }

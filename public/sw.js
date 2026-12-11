@@ -1,4 +1,4 @@
-const VERSION = "20261211-pwa36";
+const VERSION = "20261211-pwa38";
 const CACHE_NAME = "chathouz-shell-" + VERSION;
 const SHELL_URL = "/";
 const PRECACHE = [
@@ -148,13 +148,14 @@ self.addEventListener("push", (event) => {
     ? data.tag.trim().slice(0, 64)
     : "chathouz-message";
   const unread = Number(data.unread);
+  const silent = data.silent === true;
   event.waitUntil((async () => {
     await self.registration.showNotification(title, {
       body: withUnreadSuffix(body || "Nouveau message", unread),
       tag,
-      renotify: true,
-      silent: false,
-      vibrate: [180, 80, 180],
+      renotify: !silent,
+      silent,
+      vibrate: silent ? [] : [180, 80, 180],
       icon: "/icons/icon-192.png",
       badge: "/icons/badge-96.png",
       lang: "fr",

@@ -35,8 +35,21 @@ export async function handleMeRoute(request, env, ctx, url) {
       activeDevice: user.session_device || null,
       sessionCreatedAt: user.session_created_at || user.created_at || null,
       lastBlockedAttempt: lastBlockedAttempt(user),
-      screenProtection: user.screen_protection === 1
+      screenProtection: user.screen_protection === 1,
+      dnd: user.dnd === 1
     });
+  }
+
+  if (request.method === "PATCH" && url.pathname === "/api/me/dnd") {
+    const { userId } = await authenticate(request, env);
+    const body = await readJson(request);
+    if (Object.keys(body).length !== 1 || typeof body.dnd !== "boolean") {
+      throw new HttpError(400, "Indiquez un mode Ne pas déranger valide.");
+    }
+    await env.DB.prepare("UPDATE users SET dnd = ? WHERE id = ?")
+      .bind(body.dnd ? 1 : 0, userId)
+      .run();
+    return json({ dnd: body.dnd });
   }
 
   if (request.method === "PATCH" && url.pathname === "/api/me/privacy") {

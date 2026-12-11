@@ -35,6 +35,16 @@
     U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
 }
 
+/* Drapeaux seuls : Windows et certains Linux n’ont pas de glyphes drapeaux. */
+@font-face {
+  font-family: "Twemoji Country Flags";
+  src: url("./fonts/TwemojiCountryFlags.woff2") format("woff2");
+  font-display: swap;
+  unicode-range:
+    U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C,
+    U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+}
+
 @font-face {
   font-family: "Twemoji Full";
   src: url("./fonts/Twemoji.woff2") format("woff2");
@@ -136,17 +146,19 @@
 
 html.emoji-font-polyfill :is(.message-text, .home-friend-preview, .reaction-chip,
   .composer textarea, .message-edit-input, .contact-name-row strong,
-  .home-friend-card strong, .home-recent-copy strong) {
-  font-family: "Twemoji", var(--font-ui);
+  .home-friend-card strong, .home-recent-copy strong, .contact-profile-bio,
+  .profile-bio-input, .profile-name-row strong, .profile-name-form input,
+  #contactProfileName, .assistant-result-text, .assistant-feedback) {
+  font-family: "Twemoji Country Flags", "Twemoji", var(--font-ui);
 }
 
 html.emoji-font-polyfill .chat-person strong {
-  font-family: "Twemoji", var(--font-display);
+  font-family: "Twemoji Country Flags", "Twemoji", var(--font-display);
 }
 
 html.emoji-font-polyfill :is(.emoji-choice, .reaction-choice, .reaction-quick-btn,
   .emoji-tab, .emoji-only .message-text) {
-  font-family: "Twemoji Full", var(--font-ui);
+  font-family: "Twemoji Country Flags", "Twemoji Full", var(--font-ui);
 }
 
 * {
@@ -612,8 +624,8 @@ svg {
 }
 
 .profile-avatar {
-  width: 72px;
-  height: 72px;
+  width: 80px;
+  height: 80px;
   margin-bottom: 4px;
   padding: 0;
   color: var(--signal-ink);
@@ -621,7 +633,7 @@ svg {
   border: 1px solid var(--line-strong);
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--rail), 0 0 0 3px var(--signal-line), 0 0 0 8px var(--signal-dim);
-  font-size: 21px;
+  font-size: 23px;
 }
 
 .profile-avatar:hover {
@@ -963,12 +975,12 @@ svg {
 
 .contact-item {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   width: 100%;
-  min-height: 64px;
-  padding: 9px 8px;
+  min-height: 70px;
+  padding: 10px 8px;
   text-align: left;
   background: transparent;
   border: 1px solid transparent;
@@ -1002,25 +1014,25 @@ svg {
 .list-avatar-wrap {
   position: relative;
   display: grid;
-  width: 42px;
-  height: 42px;
+  width: 48px;
+  height: 48px;
   place-items: center;
 }
 
 .list-avatar {
-  width: 42px;
-  height: 42px;
+  width: 48px;
+  height: 48px;
   border: 1px solid #ffffff18;
   border-radius: 50%;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .presence-dot {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   background: var(--success);
   border: 2px solid var(--rail);
   border-radius: 50%;
@@ -1036,11 +1048,11 @@ svg {
 }
 
 .contact-avatar {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border: 1px solid #ffffff18;
   border-radius: 50%;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .contact-text {
@@ -1303,7 +1315,7 @@ svg {
 
 .friend-request-item {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr);
   align-items: center;
   gap: 4px 9px;
   padding: 10px 2px;
@@ -1314,10 +1326,10 @@ svg {
 }
 
 .request-avatar {
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .request-copy {
@@ -1465,7 +1477,7 @@ svg {
 .suggestion-item {
   position: relative;
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) 30px;
+  grid-template-columns: 44px minmax(0, 1fr) 30px;
   grid-template-areas: "avatar copy add";
   align-items: center;
   gap: 10px;
@@ -1483,10 +1495,10 @@ svg {
 
 .suggestion-avatar {
   grid-area: avatar;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .suggestion-copy {
@@ -1834,7 +1846,7 @@ svg {
 
 .home-friend-card {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) auto;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
   align-items: center;
   gap: 2px 14px;
@@ -1873,11 +1885,11 @@ svg {
 }
 
 .home-friend-avatar {
-  width: 48px;
-  height: 48px;
+  width: 54px;
+  height: 54px;
   border: 1px solid #ffffff18;
   border-radius: 50%;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .home-friend-presence {
@@ -1968,7 +1980,7 @@ svg {
 
 .home-recent-item {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -1985,11 +1997,11 @@ svg {
 }
 
 .home-recent-avatar {
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border: 1px solid #ffffff18;
   border-radius: 50%;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .home-recent-copy {
@@ -2851,16 +2863,16 @@ body.reaction-picker-open {
 .voice-player {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-width: 220px;
+  gap: 10px;
+  min-width: 248px;
   max-width: 100%;
 }
 
 .voice-play {
   position: relative;
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   flex: 0 0 auto;
   place-items: center;
   padding: 0;
@@ -2883,7 +2895,7 @@ body.reaction-picker-open {
   overflow: hidden;
   color: #fff;
   border-radius: 50%;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   pointer-events: none;
   text-shadow: 0 1px 2px #0006;
@@ -2895,14 +2907,14 @@ body.reaction-picker-open {
   bottom: -3px;
   z-index: 1;
   display: grid;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   place-items: center;
   color: var(--signal-ink);
   background: var(--signal);
   border: 1px solid var(--panel);
   border-radius: 50%;
-  font-size: 7px;
+  font-size: 8px;
   font-weight: 800;
   line-height: 1;
   pointer-events: none;
@@ -2911,16 +2923,16 @@ body.reaction-picker-open {
 .voice-wave {
   display: flex;
   flex: 1 1 auto;
-  align-items: flex-end;
+  align-items: center;
   gap: 2px;
-  min-width: 80px;
-  height: 28px;
+  min-width: 100px;
+  height: 36px;
 }
 
 .voice-wave-bar {
-  width: 3px;
+  width: 4px;
   min-height: 3px;
-  background: #f2eee529;
+  background: #f2eee54d;
   border-radius: var(--r-xs);
   transition: background var(--t-fast) linear;
 }
@@ -3125,29 +3137,34 @@ body.reaction-picker-open {
 }
 
 .recording-time {
-  margin-left: auto;
+  flex: 0 0 auto;
   color: #d9a5a7;
   font-family: var(--font-code);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
 }
 
-.recording-meter {
-  width: 96px;
-  height: 5px;
-  flex: 0 0 auto;
+.recording-wave {
+  display: flex;
+  min-width: 56px;
+  height: 26px;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 2px;
   overflow: hidden;
-  background: #ffffff14;
-  border-radius: var(--r-pill);
 }
 
-.recording-meter-fill {
-  display: block;
-  width: 0%;
-  height: 100%;
-  background: linear-gradient(90deg, #c75a66, #e6bf6d);
-  border-radius: inherit;
-  transition: width 80ms linear;
+.recording-wave-bar {
+  min-width: 2px;
+  flex: 1 1 0;
+  height: 10%;
+  background: #e06f7840;
+  border-radius: var(--r-pill);
+  transition: height 90ms linear, background 90ms linear;
+}
+
+.recording-wave-bar.active {
+  background: #e6bf6d;
 }
 
 .composer-note {
@@ -3759,6 +3776,12 @@ body.reaction-picker-open {
   background: var(--surface-2);
 }
 
+.account-secondary-button[aria-pressed="true"] {
+  color: var(--warning);
+  background: #6b51171a;
+  border-color: #6b511759;
+}
+
 .account-danger-button {
   color: var(--danger);
   background: #6e242b12;
@@ -4102,9 +4125,9 @@ body.reaction-picker-open {
   }
 
   .profile-avatar {
-    width: 82px;
-    height: 82px;
-    font-size: 24px;
+    width: 92px;
+    height: 92px;
+    font-size: 26px;
   }
 
   .profile-info strong {
@@ -4203,26 +4226,26 @@ body.reaction-picker-open {
   }
 
   .contact-item {
-    grid-template-columns: 50px minmax(0, 1fr) auto;
-    min-height: 74px;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    min-height: 82px;
     padding: 12px 10px;
     gap: 12px;
   }
 
   .list-avatar-wrap {
-    width: 50px;
-    height: 50px;
+    width: 56px;
+    height: 56px;
   }
 
   .list-avatar {
-    width: 50px;
-    height: 50px;
-    font-size: 17px;
+    width: 56px;
+    height: 56px;
+    font-size: 19px;
   }
 
   .presence-dot {
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
   }
 
   .contact-text strong {
@@ -4301,13 +4324,13 @@ body.reaction-picker-open {
   }
 
   .friend-request-item {
-    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-columns: 48px minmax(0, 1fr);
     padding: 12px 2px;
   }
 
   .request-avatar {
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
     font-size: 14px;
   }
 
@@ -4347,15 +4370,15 @@ body.reaction-picker-open {
   }
 
   .suggestion-item {
-    grid-template-columns: 46px minmax(0, 1fr) 38px;
+    grid-template-columns: 50px minmax(0, 1fr) 38px;
     gap: 10px;
     padding: 9px 10px;
   }
 
   .suggestion-avatar {
-    width: 46px;
-    height: 46px;
-    font-size: 14px;
+    width: 50px;
+    height: 50px;
+    font-size: 15px;
   }
 
   .suggestion-copy strong {
@@ -4477,15 +4500,15 @@ body.reaction-picker-open {
   }
 
   .home-friend-card {
-    grid-template-columns: 50px minmax(0, 1fr) auto;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
     gap: 2px 12px;
     padding: 13px 4px;
   }
 
   .home-friend-avatar {
-    width: 46px;
-    height: 46px;
-    font-size: 14px;
+    width: 52px;
+    height: 52px;
+    font-size: 15px;
   }
 
   .home-friend-presence {
@@ -4505,14 +4528,14 @@ body.reaction-picker-open {
   }
 
   .home-recent-item {
-    grid-template-columns: 42px minmax(0, 1fr) auto;
+    grid-template-columns: 46px minmax(0, 1fr) auto;
     padding: 11px 4px;
   }
 
   .home-recent-avatar {
-    width: 42px;
-    height: 42px;
-    font-size: 12px;
+    width: 46px;
+    height: 46px;
+    font-size: 13px;
   }
 
   .home-recent-copy strong {
@@ -4587,9 +4610,9 @@ body.reaction-picker-open {
   }
 
   .contact-avatar {
-    width: 44px;
-    height: 44px;
-    font-size: 14px;
+    width: 50px;
+    height: 50px;
+    font-size: 15px;
   }
 
   .chat-person strong {
@@ -4691,12 +4714,12 @@ body.reaction-picker-open {
   }
 
   .voice-player {
-    min-width: 210px;
+    min-width: 236px;
   }
 
   .voice-play {
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
   }
 
   .voice-duration,
@@ -4757,8 +4780,9 @@ body.reaction-picker-open {
     font-size: 12px;
   }
 
-  .recording-meter {
+  .recording-wave {
     width: 100%;
+    min-width: 0;
     order: 4;
   }
 
@@ -5028,25 +5052,25 @@ body.reaction-picker-open {
 
 @media (max-width: 365px) {
   .contact-item {
-    grid-template-columns: 46px minmax(0, 1fr) auto;
+    grid-template-columns: 50px minmax(0, 1fr) auto;
     gap: 10px;
     padding: 10px 8px;
   }
 
   .list-avatar-wrap,
   .list-avatar {
-    width: 46px;
-    height: 46px;
+    width: 50px;
+    height: 50px;
   }
 
   .suggestion-item {
-    grid-template-columns: 42px minmax(0, 1fr) 34px;
+    grid-template-columns: 46px minmax(0, 1fr) 34px;
     gap: 8px;
   }
 
   .suggestion-avatar {
-    width: 42px;
-    height: 42px;
+    width: 46px;
+    height: 46px;
   }
 
   .suggestion-add {
@@ -5201,8 +5225,8 @@ body.reaction-picker-open {
 }
 
 .chat-header .contact-avatar {
-  width: 48px;
-  height: 48px;
+  width: 54px;
+  height: 54px;
   border-color: #c9f26c52;
   box-shadow: 0 0 0 4px #c9f26c0a, 0 0 26px #c9f26c1f, 0 12px 28px #0000004d;
 }
@@ -5467,7 +5491,7 @@ body.reaction-picker-open {
 }
 
 .outgoing .voice-wave-bar {
-  background: #151a0826;
+  background: #151a0840;
 }
 
 .outgoing .voice-wave-bar.active {
@@ -5589,8 +5613,8 @@ body.reaction-picker-open {
   }
 
   .chat-header .contact-avatar {
-    width: 48px;
-    height: 48px;
+    width: 54px;
+    height: 54px;
   }
 
   .chat-person strong {
@@ -5745,8 +5769,8 @@ body.reaction-picker-open {
   top: 50%;
   left: 6px;
   z-index: 1;
-  width: 46px;
-  height: 46px;
+  width: 52px;
+  height: 52px;
   padding: 0;
   background: transparent;
   border: 0;
@@ -5785,8 +5809,8 @@ body.reaction-picker-open {
 
 .profile-dialog-avatar {
   display: grid;
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
   flex-shrink: 0;
   place-items: center;
   padding: 0;
@@ -5794,7 +5818,7 @@ body.reaction-picker-open {
   color: #fff;
   border: 1px solid #ffffff22;
   border-radius: 50%;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -5901,15 +5925,15 @@ body.reaction-picker-open {
 
 .contact-profile-avatar {
   display: grid;
-  width: 96px;
-  height: 96px;
+  width: 108px;
+  height: 108px;
   flex-shrink: 0;
   place-items: center;
   overflow: hidden;
   color: #fff;
   border: 1px solid #ffffff22;
   border-radius: 50%;
-  font-size: 30px;
+  font-size: 34px;
   font-weight: 700;
 }
 
@@ -6007,8 +6031,8 @@ body.reaction-picker-open {
 @media (max-width: 560px) {
   .contact-profile-trigger {
     left: 7px;
-    width: 54px;
-    height: 54px;
+    width: 60px;
+    height: 60px;
   }
 
   .profile-field-input,
@@ -6017,9 +6041,9 @@ body.reaction-picker-open {
   }
 
   .contact-profile-avatar {
-    width: 88px;
-    height: 88px;
-    font-size: 27px;
+    width: 100px;
+    height: 100px;
+    font-size: 31px;
   }
 
   .contact-profile-bio {
@@ -6034,8 +6058,8 @@ body.reaction-picker-open {
 @media (max-width: 365px) {
   .contact-profile-trigger {
     left: 5px;
-    width: 50px;
-    height: 50px;
+    width: 56px;
+    height: 56px;
   }
 
   .contact-profile-hero {
@@ -6043,9 +6067,9 @@ body.reaction-picker-open {
   }
 
   .contact-profile-avatar {
-    width: 84px;
-    height: 84px;
-    font-size: 25px;
+    width: 92px;
+    height: 92px;
+    font-size: 28px;
   }
 
   .contact-profile-actions {
@@ -6180,6 +6204,22 @@ body.reaction-picker-open {
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.assistant-result-text:empty::before {
+  content: "L’assistant rédige…";
+  color: var(--muted);
+}
+
+.assistant-result-text.is-streaming::after {
+  content: "▍";
+  margin-left: 2px;
+  color: var(--signal);
+  animation: assistant-caret 900ms steps(2, jump-none) infinite;
+}
+
+@keyframes assistant-caret {
+  50% { opacity: 0; }
 }
 
 .assistant-result-actions {

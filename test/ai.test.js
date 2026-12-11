@@ -27,6 +27,13 @@ describe("assistant IA", () => {
     expect(request.messages[1].content).toContain("même langue");
   });
 
+  it("ajuste la longueur maximale de réponse au texte fourni", () => {
+    const short = buildAssistantRequest({ task: "correct", text: "Salut" });
+    const long = buildAssistantRequest({ task: "translate", text: "a".repeat(400), target: "en" });
+    expect(short.max_tokens).toBe(160);
+    expect(long.max_tokens).toBe(800);
+  });
+
   it("nettoie la réponse du modèle", () => {
     expect(sanitizeAssistantResult({ response: "```text\nBonjour, ça va ?\n```" })).toBe("Bonjour, ça va ?");
     expect(sanitizeAssistantResult({ response: "« Bonjour. »" })).toBe("Bonjour.");

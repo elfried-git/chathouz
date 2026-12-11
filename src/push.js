@@ -35,6 +35,7 @@ export function normalizePayload(payload) {
   if (tag) normalized.tag = tag;
   const unread = Number(payload.unread);
   if (Number.isInteger(unread) && unread > 0) normalized.unread = Math.min(MAX_UNREAD, unread);
+  if (payload.silent === true) normalized.silent = true;
   return normalized;
 }
 

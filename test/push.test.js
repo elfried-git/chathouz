@@ -212,6 +212,8 @@ describe("contenu des notifications", () => {
     expect(normalizePayload({ title: "Test", unread: -1 })).not.toHaveProperty("unread");
     expect(normalizePayload({ title: "Test", unread: 1.5 })).not.toHaveProperty("unread");
     expect(normalizePayload({ title: "Test", unread: "beaucoup" })).not.toHaveProperty("unread");
+    expect(normalizePayload({ title: "Test", silent: true })).toMatchObject({ silent: true });
+    expect(normalizePayload({ title: "Test", silent: false })).not.toHaveProperty("silent");
   });
 });
 

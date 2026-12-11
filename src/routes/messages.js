@@ -84,7 +84,7 @@ export async function handleMessagesRoute(request, env, ctx, url) {
     if (typeof body.to !== "string" || !USER_ID_PATTERN.test(body.to)) {
       throw new HttpError(404, "Le destinataire est introuvable.");
     }
-    const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(body.to).first();
+    const target = await env.DB.prepare("SELECT id, dnd FROM users WHERE id = ?").bind(body.to).first();
     if (!target) throw new HttpError(404, "Le destinataire est introuvable.");
     if (body.to === senderId) throw new HttpError(400, "Vous ne pouvez pas vous envoyer un message.");
     if (await isBlockedEitherWay(env.DB, senderId, body.to)) {
@@ -143,7 +143,8 @@ export async function handleMessagesRoute(request, env, ctx, url) {
         body: pushPreview(stored),
         url: "/?chat=" + senderId,
         tag: "chathouz-" + senderId + "-" + stored.id,
-        unread
+        unread,
+        silent: target.dnd === 1
       }
     });
     return json({ message }, 201);

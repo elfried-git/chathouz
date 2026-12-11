@@ -176,6 +176,8 @@
   const accountBlockedAlert = document.getElementById("accountBlockedAlert");
   const enableNotificationsButton = document.getElementById("enableNotificationsButton");
   const notificationStatus = document.getElementById("notificationStatus");
+  const dndStatus = document.getElementById("dndStatus");
+  const dndToggleButton = document.getElementById("dndToggleButton");
   const installAppButton = document.getElementById("installAppButton");
   const installAppStatus = document.getElementById("installAppStatus");
   const blockedUsersList = document.getElementById("blockedUsersList");
@@ -261,6 +263,7 @@
 
   const VOICE_MAX_DURATION_MS = 20000;
   const VOICE_MIN_DURATION_MS = 500;
+  const RECORDING_WAVE_BARS = 32;
   const VOICE_START_TIMEOUT_MS = 15000;
   const VOICE_STOP_TIMEOUT_MS = 3000;
   const VOICE_UPLOAD_TIMEOUT_MS = 30000;
@@ -275,13 +278,14 @@
   let voiceRecording = null;
   let recordingTimeout = null;
   let recordingUiTimer = null;
+  let recordingWaveBars = [];
   let voiceState = "idle";
   let voiceStartToken = 0;
   let voiceCancelRequested = false;
   const recordingStatus = document.getElementById("recordingStatus");
   const recordingLabel = document.getElementById("recordingLabel");
   const recordingTime = document.getElementById("recordingTime");
-  const recordingMeterFill = document.getElementById("recordingMeterFill");
+  const recordingWave = document.getElementById("recordingWave");
   let messageAudioContext = null;
 
   function formatRecordingTime(ms) {
@@ -312,13 +316,37 @@
     }
   }
 
+  function ensureRecordingWaveBars(count) {
+    if (!recordingWave) return;
+    while (recordingWaveBars.length < count) {
+      const bar = document.createElement("span");
+      bar.className = "recording-wave-bar";
+      recordingWave.append(bar);
+      recordingWaveBars.push(bar);
+    }
+  }
+
+  function resetRecordingWave() {
+    recordingWaveBars = [];
+    if (recordingWave) recordingWave.replaceChildren();
+  }
+
+  function updateRecordingWave() {
+    if (!recordingWaveBars.length || !voiceRecording) return;
+    const values = voiceRecording.waveform.slice(-recordingWaveBars.length);
+    recordingWaveBars.forEach((bar, index) => {
+      const value = index < values.length ? values[index] : 0;
+      bar.style.height = Math.max(10, Math.round(value * 100)) + "%";
+      bar.classList.toggle("active", index < values.length);
+    });
+  }
+
   function updateRecordingUi() {
-    if (voiceState !== "recording" || !voiceRecording || !recordingStatus || !recordingTime || !recordingMeterFill) return;
+    if (voiceState !== "recording" || !voiceRecording || !recordingStatus || !recordingTime) return;
     sampleVoiceInput(voiceRecording);
     const elapsed = Math.min(VOICE_MAX_DURATION_MS, Date.now() - voiceRecording.startedAt);
     recordingTime.textContent = formatRecordingTime(elapsed) + " / 0:20";
-    const level = Math.min(100, Math.max(6, Math.round((voiceRecording.level || 0) * 220)));
-    recordingMeterFill.style.width = level + "%";
+    updateRecordingWave();
   }
 
   function showRecordingUi(mode) {
@@ -335,10 +363,10 @@
           ? "Envoi en cours…"
           : "0:00 / 0:20";
     }
-    if (recordingMeterFill) recordingMeterFill.style.width = mode === "recording" ? "6%" : "0%";
     clearInterval(recordingUiTimer);
     recordingUiTimer = null;
     if (mode === "recording") {
+      ensureRecordingWaveBars(RECORDING_WAVE_BARS);
       updateRecordingUi();
       recordingUiTimer = setInterval(updateRecordingUi, 120);
     }
@@ -351,7 +379,7 @@
       recordingStatus.hidden = true;
       recordingStatus.classList.remove("is-busy");
     }
-    if (recordingMeterFill) recordingMeterFill.style.width = "0%";
+    resetRecordingWave();
     if (recordingTime) recordingTime.textContent = "0:00 / 0:20";
     if (recordingLabel) recordingLabel.textContent = "Enregistrement";
   }
@@ -365,6 +393,7 @@
   let assistantActiveTask = "correct";
   let assistantRequestToken = 0;
   let assistantLastResult = "";
+  let assistantAbortController = null;
   let renderedContactId = null;
   let voiceAudioPlayer = null;
   let voicePlayingMessageId = null;
@@ -514,6 +543,7 @@
   }
 
   const NOTIFICATIONS_PREF_KEY = "chathouz-notifications-enabled";
+  const DND_PREF_KEY = "chathouz-dnd-enabled";
   const PUSH_ICON = "/icons/icon-192.png";
   const PUSH_BADGE = "/icons/badge-96.png";
   const MESSAGE_SOUND_URL = "/sounds/notification.wav";
@@ -553,7 +583,8 @@
       outgoingRequests: [],
       suggestions: [],
       selectedId: null,
-      notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1"
+      notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1",
+      dndEnabled: localStorage.getItem(DND_PREF_KEY) === "1"
     };
   }
 
@@ -609,7 +640,8 @@
           outgoingRequests: [],
           suggestions: [],
           selectedId: typeof saved.selectedId === "string" ? saved.selectedId : null,
-          notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1"
+          notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1",
+          dndEnabled: localStorage.getItem(DND_PREF_KEY) === "1"
         };
       }
     } catch (error) {
@@ -741,6 +773,7 @@
   }
 
   function playMessageSound() {
+    if (state.dndEnabled) return;
     if (typeof navigator.vibrate === "function") {
       try {
         navigator.vibrate([140, 70, 140]);
@@ -812,6 +845,43 @@
       localStorage.setItem(NOTIFICATIONS_PREF_KEY, enabled ? "1" : "0");
     } catch (error) {
       console.warn("Impossible d’enregistrer la préférence de notifications.", error);
+    }
+  }
+
+  function updateDndUi() {
+    if (!dndToggleButton || !dndStatus) return;
+    const enabled = Boolean(state.dndEnabled);
+    dndStatus.textContent = enabled
+      ? "Activé : les messages arrivent sans sonnerie ni vibration."
+      : "Le téléphone peut sonner ou vibrer à chaque message.";
+    dndStatus.classList.toggle("warning", enabled);
+    dndToggleButton.textContent = enabled ? "Désactiver le mode Ne pas déranger" : "Activer le mode Ne pas déranger";
+    dndToggleButton.setAttribute("aria-pressed", String(enabled));
+    dndToggleButton.disabled = !state.id;
+  }
+
+  function setDndPreference(enabled) {
+    state.dndEnabled = Boolean(enabled);
+    try {
+      localStorage.setItem(DND_PREF_KEY, enabled ? "1" : "0");
+    } catch (error) {
+      console.warn("Impossible d’enregistrer le mode Ne pas déranger.", error);
+    }
+    updateDndUi();
+  }
+
+  async function toggleDnd() {
+    if (!state.id) return;
+    const next = !state.dndEnabled;
+    if (dndToggleButton) dndToggleButton.disabled = true;
+    try {
+      await api("/me/dnd", { method: "PATCH", body: JSON.stringify({ dnd: next }) });
+      setDndPreference(next);
+    } catch (error) {
+      console.error("Impossible de modifier le mode Ne pas déranger.", error);
+      showToast("Impossible de modifier le mode Ne pas déranger.");
+    } finally {
+      if (dndToggleButton) dndToggleButton.disabled = !state.id;
     }
   }
 
@@ -1106,12 +1176,13 @@
     lastNotifiedKey = key;
     const title = contact.name || "Nouveau message";
     const body = messagePreviewText(message);
+    const silent = Boolean(state.dndEnabled);
     const notificationOptions = {
       body,
       tag: "chathouz-" + contact.id + "-" + message.id,
-      renotify: true,
-      silent: false,
-      vibrate: [180, 80, 180],
+      renotify: !silent,
+      silent,
+      vibrate: silent ? [] : [180, 80, 180],
       icon: PUSH_ICON,
       badge: PUSH_BADGE,
       data: { url: "/?chat=" + contact.id, chatId: contact.id }
@@ -1130,8 +1201,8 @@
         const notification = new Notification(title, {
           body,
           tag: notificationOptions.tag,
-          renotify: true,
-          silent: false,
+          renotify: !silent,
+          silent,
           vibrate: notificationOptions.vibrate,
           icon: PUSH_ICON
         });
@@ -3561,17 +3632,113 @@
     assistantCount.textContent = Array.from(assistantInput.value).length + " / 2000";
   }
 
+  function abortAssistantRequest() {
+    if (!assistantAbortController) return;
+    assistantAbortController.abort();
+    assistantAbortController = null;
+  }
+
   function clearAssistantResult() {
     assistantRequestToken += 1;
+    abortAssistantRequest();
     assistantLastResult = "";
     assistantResultText.textContent = "";
+    assistantResultText.classList.remove("is-streaming");
     assistantResult.hidden = true;
+    assistantCopy.disabled = false;
+    assistantUse.disabled = false;
     assistantRun.disabled = false;
   }
 
   function setAssistantFeedback(message = "", kind = "") {
     assistantFeedback.textContent = message;
     assistantFeedback.classList.toggle("error", kind === "error");
+  }
+
+  async function streamAssistantRequest(payload, { signal, onDelta }) {
+    const headers = new Headers({
+      "Content-Type": "application/json",
+      "Accept": "text/event-stream"
+    });
+    if (state.id && state.token) {
+      headers.set("X-User-Id", state.id);
+      headers.set("Authorization", "Bearer " + state.token);
+    }
+
+    const response = await fetch("/api/ai/assist", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+      signal
+    });
+
+    if (!response.ok) {
+      let message = "Erreur du serveur.";
+      try {
+        const body = await response.json();
+        if (body && typeof body.error === "string") message = body.error;
+      } catch {
+        message = "L’assistant est momentanément indisponible.";
+      }
+      const requestError = new Error(message);
+      requestError.status = response.status;
+      throw requestError;
+    }
+    if (!response.body) throw new Error("L’assistant n’a pas renvoyé de réponse.");
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let liveText = "";
+    let finalText = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      let index;
+      while ((index = buffer.indexOf("\n\n")) !== -1) {
+        const frame = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        for (const line of frame.split("\n")) {
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (!data) continue;
+          let event;
+          try {
+            event = JSON.parse(data);
+          } catch {
+            continue;
+          }
+          if (typeof event.delta === "string" && event.delta) {
+            liveText += event.delta;
+            onDelta(liveText);
+          }
+          if (typeof event.error === "string" && event.error) throw new Error(event.error);
+          if (event.done) {
+            finalText = typeof event.text === "string" ? event.text : liveText;
+            onDelta(finalText);
+          }
+        }
+      }
+    }
+    buffer += decoder.decode();
+    const trailing = buffer.trim();
+    if (trailing.startsWith("data:")) {
+      let event;
+      try {
+        event = JSON.parse(trailing.slice(5).trim());
+      } catch {
+        event = null;
+      }
+      if (event && typeof event.error === "string" && event.error) throw new Error(event.error);
+      if (event && event.done) {
+        finalText = typeof event.text === "string" ? event.text : liveText;
+        onDelta(finalText);
+      }
+    }
+
+    return finalText || liveText;
   }
 
   function setAssistantTask(task) {
@@ -3621,7 +3788,9 @@
 
   function closeAssistantDialog() {
     assistantRequestToken += 1;
+    abortAssistantRequest();
     assistantRun.disabled = false;
+    assistantResultText.classList.remove("is-streaming");
     if (assistantDialog.open) assistantDialog.close();
   }
 
@@ -3648,33 +3817,63 @@
 
     const token = ++assistantRequestToken;
     const label = assistantRun.textContent;
+    abortAssistantRequest();
+    const controller = new AbortController();
+    assistantAbortController = controller;
+    const timeout = setTimeout(() => controller.abort(), 60000);
     assistantRun.disabled = true;
-    assistantRun.textContent = "L’assistant réfléchit…";
+    assistantRun.textContent = "L’assistant rédige…";
+    assistantCopy.disabled = true;
+    assistantUse.disabled = true;
     setAssistantFeedback("");
-    assistantResult.hidden = true;
+    assistantResult.hidden = false;
+    assistantResultText.textContent = "";
+    assistantResultText.classList.add("is-streaming");
     assistantLastResult = "";
+
+    const render = (text) => {
+      if (token !== assistantRequestToken) return;
+      assistantResultText.textContent = text;
+      assistantResultText.scrollTop = assistantResultText.scrollHeight;
+    };
+
     try {
-      const result = await api("/ai/assist", {
-        method: "POST",
-        body: JSON.stringify(payload),
-        timeoutMs: 45000
+      const result = await streamAssistantRequest(payload, {
+        signal: controller.signal,
+        onDelta: render
       });
       if (token !== assistantRequestToken) return;
-      assistantLastResult = result.text;
-      assistantResultText.textContent = result.text;
-      assistantResult.hidden = false;
+      if (!result) throw new Error("L’assistant n’a pas renvoyé de texte. Réessayez.");
+      assistantLastResult = result;
+      render(result);
+      assistantResultText.classList.remove("is-streaming");
+      assistantCopy.disabled = false;
+      assistantUse.disabled = false;
       assistantResult.scrollIntoView({ block: "nearest" });
     } catch (error) {
       if (token !== assistantRequestToken) return;
+      assistantResult.hidden = true;
+      assistantResultText.textContent = "";
+      if (error.name === "AbortError") {
+        setAssistantFeedback("L’assistant met trop de temps à répondre. Réessayez.", "error");
+        return;
+      }
       if (error.status === 401) {
         handleExpiredSession("Votre session a expiré ou a été déconnectée. Reconnectez-vous.");
         return;
       }
       setAssistantFeedback(error.message || "L’assistant est momentanément indisponible.", "error");
     } finally {
+      clearTimeout(timeout);
+      if (assistantAbortController === controller) assistantAbortController = null;
       if (token === assistantRequestToken) {
         assistantRun.disabled = false;
         assistantRun.textContent = label;
+        assistantResultText.classList.remove("is-streaming");
+        if (assistantResult.hidden) {
+          assistantCopy.disabled = false;
+          assistantUse.disabled = false;
+        }
       }
     }
   }
@@ -3941,9 +4140,11 @@
           bio: account.bio || null,
           hasPassword: account.hasPassword === true,
           hasRecoveryKey: account.hasRecoveryKey === true,
-          activeDevice: account.activeDevice || null
+          activeDevice: account.activeDevice || null,
+          dndEnabled: false
         };
         persist();
+        setDndPreference(false);
         if (account.recoveryKey) {
           showAccountCreatedBackup(account.id, account.recoveryKey);
         } else {
@@ -4024,6 +4225,7 @@
         sessionCreatedAt: account.sessionCreatedAt || null
       };
       persist();
+      setDndPreference(account.dnd === true);
       if (account.needsOnboarding === true) {
         setAuthView("register", { legacyOnboarding: true });
         onboardingNameInput.focus();
@@ -4200,6 +4402,7 @@
     accountNewRecoveryResult.hidden = true;
     refreshAccountDialogUi();
     updateNotificationUi();
+    updateDndUi();
     updateInstallUi();
     renderBlockedUsers();
     accountDialog.showModal();
@@ -4565,6 +4768,7 @@
           state.activeDevice = account.activeDevice || null;
           state.sessionCreatedAt = account.sessionCreatedAt || null;
           state.lastBlockedAttempt = account.lastBlockedAttempt || null;
+          setDndPreference(account.dnd === true);
           needsOnboarding = account.needsOnboarding === true;
           updateSplash(58, "Session vérifiée…");
         } catch (error) {
@@ -5232,6 +5436,7 @@
     friendsChevron.setAttribute("aria-label", collapsed ? "Déplier la liste des amis" : "Replier la liste des amis");
   });
   enableNotificationsButton.addEventListener("click", togglePushNotifications);
+  dndToggleButton.addEventListener("click", toggleDnd);
   if (installAppButton) installAppButton.addEventListener("click", promptInstall);
   closeAccountDialog.addEventListener("click", () => accountDialog.close());
   accountDialog.addEventListener("click", (event) => {

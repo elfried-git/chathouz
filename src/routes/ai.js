@@ -50,6 +50,86 @@ async function readSuggestionContext(env, userId, contactId) {
   }));
 }
 
+function createAssistantStream(aiStream) {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    async start(controller) {
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let fullText = "";
+      let closed = false;
+
+      const send = (payload) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode("data: " + JSON.stringify(payload) + "\n\n"));
+        } catch {
+          closed = true;
+        }
+      };
+
+      const handleFrame = (frame) => {
+        for (const line of frame.split("\n")) {
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (!data || data === "[DONE]") continue;
+          let parsed;
+          try {
+            parsed = JSON.parse(data);
+          } catch {
+            continue;
+          }
+          const delta = parsed && typeof parsed.response === "string" ? parsed.response : "";
+          if (!delta) continue;
+          fullText += delta;
+          send({ delta });
+        }
+      };
+
+      try {
+        for await (const chunk of aiStream) {
+          buffer += typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
+          buffer = buffer.replace(/\r\n/g, "\n");
+          let index;
+          while ((index = buffer.indexOf("\n\n")) !== -1) {
+            const frame = buffer.slice(0, index);
+            buffer = buffer.slice(index + 2);
+            handleFrame(frame);
+          }
+        }
+        buffer += decoder.decode();
+        const trailing = buffer.replace(/\r\n/g, "\n").trim();
+        if (trailing) handleFrame(trailing);
+        send({ done: true, text: sanitizeAssistantResult({ response: fullText }) });
+      } catch (error) {
+        console.error("Échec du flux de l’assistant IA :", error instanceof Error ? error.message : "erreur inconnue");
+        send({ error: "L’assistant n’a pas pu répondre. Réessayez." });
+      } finally {
+        closed = true;
+        try {
+          controller.close();
+        } catch {
+          // Le client a déjà fermé le flux.
+        }
+      }
+    },
+    cancel(reason) {
+      if (aiStream && typeof aiStream.cancel === "function") aiStream.cancel(reason).catch(() => {});
+    }
+  });
+}
+
+function assistantStreamResponse(stream) {
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no"
+    }
+  });
+}
+
 export async function handleAiRoute(request, env, ctx, url) {
   if (request.method !== "POST" || url.pathname !== "/api/ai/assist") return null;
 
@@ -78,6 +158,19 @@ export async function handleAiRoute(request, env, ctx, url) {
 
   if (!env.AI || typeof env.AI.run !== "function") {
     throw new HttpError(503, "L’assistant est momentanément indisponible. Réessayez plus tard.");
+  }
+
+  const wantsStream = (request.headers.get("accept") || "").includes("text/event-stream");
+  if (wantsStream) {
+    let aiStream;
+    try {
+      aiStream = await env.AI.run(AI_MODEL, { ...aiRequest, stream: true });
+    } catch (error) {
+      console.error("Échec de l’assistant IA :", error instanceof Error ? error.message : "erreur inconnue");
+      throw new HttpError(502, "L’assistant n’a pas pu répondre. Réessayez.");
+    }
+    if (!aiStream) throw new HttpError(502, "L’assistant n’a pas pu répondre. Réessayez.");
+    return assistantStreamResponse(createAssistantStream(aiStream));
   }
 
   let result;
