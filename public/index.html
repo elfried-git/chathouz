@@ -13,7 +13,7 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
-    <link rel="stylesheet" href="styles.css?v=20261211-pwa27">
+    <link rel="stylesheet" href="styles.css?v=20261211-pwa32">
   </head>
   <body>
     <div class="app-splash" id="appSplash" aria-busy="true">
@@ -33,83 +33,103 @@
 
     <main class="app-shell">
       <aside class="sidebar" id="sidebar">
-        <header class="brand">
-          <img class="brand-mark" src="/logo.svg" alt="" width="38" height="38">
-          <span class="brand-wordmark">chat<span class="brand-accent">houz</span></span>
-          <span class="brand-badge">BÊTA</span>
-        </header>
+        <div class="sidebar-scroll" id="sidebarScroll">
+          <header class="brand">
+            <img class="brand-mark" src="/logo.svg" alt="" width="38" height="38">
+            <span class="brand-wordmark">chat<span class="brand-accent">houz</span></span>
+            <span class="brand-badge">BÊTA</span>
+          </header>
 
-        <section class="profile-card" aria-label="Mon profil">
-          <button class="profile-avatar" id="myAvatar" type="button" aria-label="Changer la photo de profil" title="Changer la photo de profil">M</button>
-          <input id="profilePhotoInput" type="file" accept="image/*" hidden>
-          <div class="profile-info">
-            <div class="profile-name-row" id="profileNameRow">
-              <strong id="profileName">Mon espace</strong>
-              <button class="edit-name-button" id="editProfileName" type="button" aria-label="Modifier mon nom" title="Modifier mon nom">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13.5 4.5 2 2M4 16l3.8-.8 8.6-8.6a1.8 1.8 0 0 0-2.6-2.6l-8.6 8.6L4 16Z"/></svg>
+          <section class="profile-card" aria-label="Mon profil">
+            <button class="profile-avatar" id="myAvatar" type="button" aria-label="Changer la photo de profil" title="Changer la photo de profil">M</button>
+            <input id="profilePhotoInput" type="file" accept="image/*" hidden>
+            <div class="profile-info">
+              <div class="profile-name-row" id="profileNameRow">
+                <strong id="profileName">Mon espace</strong>
+                <span class="profile-verified" id="profileVerified" role="img" hidden title="Compte protégé par mot de passe" aria-label="Compte protégé par mot de passe">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 10.5 3.4 3.4 7.6-8"/></svg>
+                </span>
+                <button class="edit-name-button" id="editProfileName" type="button" aria-label="Modifier mon nom" title="Modifier mon nom">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13.5 4.5 2 2M4 16l3.8-.8 8.6-8.6a1.8 1.8 0 0 0-2.6-2.6l-8.6 8.6L4 16Z"/></svg>
+                </button>
+              </div>
+              <form class="profile-name-form" id="profileNameForm" hidden>
+                <label class="sr-only" for="profileNameInput">Nom affiché</label>
+                <input id="profileNameInput" name="name" maxlength="24" autocomplete="nickname" placeholder="Votre nom" required>
+                <button class="name-save-button" type="submit" aria-label="Enregistrer le nom" title="Enregistrer">✓</button>
+                <button class="name-cancel-button" id="cancelProfileName" type="button" aria-label="Annuler la modification" title="Annuler">×</button>
+              </form>
+              <span class="profile-handle">
+                <code class="my-code" id="myCode"></code>
+                <button class="copy-button" id="copyId" type="button" aria-label="Copier mon identifiant" title="Copier mon identifiant">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="6" width="9" height="11" rx="2"/><path d="M12 6V4a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2"/></svg>
+                </button>
+              </span>
+            </div>
+            <div class="profile-actions">
+              <button class="profile-action-button" id="profileOpenButton" type="button">Profil</button>
+              <button class="profile-action-button" id="openAccountModal" type="button">Paramètres</button>
+            </div>
+          </section>
+
+          <section class="friend-requests-panel" id="friendRequestsPanel" aria-label="Demandes d’amitié" hidden>
+            <div class="request-group" id="incomingRequestsGroup" hidden>
+              <div class="section-heading request-heading">
+                <span>DEMANDES REÇUES</span>
+                <span class="contact-count" id="incomingRequestCount">0</span>
+              </div>
+              <ul class="friend-request-list" id="incomingRequestList"></ul>
+            </div>
+            <div class="request-group" id="outgoingRequestsGroup" hidden>
+              <div class="section-heading request-heading"><span>DEMANDES ENVOYÉES</span></div>
+              <ul class="friend-request-list" id="outgoingRequestList"></ul>
+            </div>
+          </section>
+
+          <div class="section-heading friends-heading">
+            <span>MES AMIS</span>
+            <span class="friends-heading-meta">
+              <span class="contact-count" id="contactCount">0</span>
+              <span class="friends-online" id="friendsOnlineCount">0 en ligne</span>
+              <button class="friends-chevron" id="friendsChevron" type="button" aria-expanded="true" aria-controls="contactList" aria-label="Replier la liste des amis">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+              </button>
+            </span>
+          </div>
+
+          <ul class="contact-list friends-list" id="contactList" aria-label="Mes conversations"></ul>
+
+          <form class="add-contact" id="addContactForm">
+            <label for="contactId">Ajouter un ami</label>
+            <div class="add-contact-row">
+              <input id="contactId" name="contactId" placeholder="CH-AB12CD" maxlength="9" autocomplete="off" spellcheck="false" required>
+              <button type="submit" class="add-button" aria-label="Envoyer une demande d’amitié" title="Envoyer une demande">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14"/>
+                </svg>
+                <span>Ajouter</span>
               </button>
             </div>
-            <form class="profile-name-form" id="profileNameForm" hidden>
-              <label class="sr-only" for="profileNameInput">Nom affiché</label>
-              <input id="profileNameInput" name="name" maxlength="24" autocomplete="nickname" placeholder="Votre nom" required>
-              <button class="name-save-button" type="submit" aria-label="Enregistrer le nom" title="Enregistrer">✓</button>
-              <button class="name-cancel-button" id="cancelProfileName" type="button" aria-label="Annuler la modification" title="Annuler">×</button>
-            </form>
-            <span>Identifiant</span>
-          </div>
-          <button class="copy-button" id="copyId" type="button" aria-label="Copier mon identifiant" title="Copier mon identifiant">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="6" width="9" height="11" rx="2"/><path d="M12 6V4a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2"/></svg>
-          </button>
-          <code class="my-code" id="myCode"></code>
-          <div class="profile-security-row">
-            <button class="profile-security-button" id="openAccountModal" type="button">Sécurité</button>
-            <button class="profile-logout-button" id="logoutQuickButton" type="button" title="Se déconnecter">Déconnexion</button>
-          </div>
-        </section>
+            <p class="form-feedback" id="formFeedback" aria-live="polite"></p>
+          </form>
 
-        <section class="friend-requests-panel" id="friendRequestsPanel" aria-label="Demandes d’amitié" hidden>
-          <div class="request-group" id="incomingRequestsGroup" hidden>
-            <div class="section-heading request-heading">
-              <span>DEMANDES REÇUES</span>
-              <span class="contact-count" id="incomingRequestCount">0</span>
+          <section class="suggestions-panel" id="suggestionsPanel" aria-label="Suggestions d’amis">
+            <div class="section-heading suggestion-heading">
+              <span>SUGGESTIONS</span>
+              <span class="suggestion-heading-meta">
+                <button class="see-all-button" id="suggestionsSeeAll" type="button" aria-expanded="false" aria-controls="suggestionList">Voir tout ›</button>
+                <span class="contact-count" id="suggestionCount">0</span>
+              </span>
             </div>
-            <ul class="friend-request-list" id="incomingRequestList"></ul>
-          </div>
-          <div class="request-group" id="outgoingRequestsGroup" hidden>
-            <div class="section-heading request-heading"><span>DEMANDES ENVOYÉES</span></div>
-            <ul class="friend-request-list" id="outgoingRequestList"></ul>
-          </div>
-        </section>
+            <p class="suggestion-empty" id="suggestionEmpty">Aucun nouveau profil.</p>
+            <ul class="suggestion-list" id="suggestionList"></ul>
+          </section>
 
-        <div class="section-heading friends-heading">
-          <span>MES AMIS</span>
-          <span class="contact-count" id="contactCount">0</span>
+          <footer class="sidebar-footer">
+            <span class="status-dot"></span>
+            <span id="connectionStatus" role="status">Connexion au serveur…</span>
+          </footer>
         </div>
-
-        <ul class="contact-list" id="contactList" aria-label="Mes conversations"></ul>
-
-        <form class="add-contact" id="addContactForm">
-          <label for="contactId">Ajouter un ami</label>
-          <div class="add-contact-row">
-            <input id="contactId" name="contactId" placeholder="CH-AB12CD" maxlength="9" autocomplete="off" spellcheck="false" required>
-            <button type="submit" class="add-button" aria-label="Envoyer une demande d’amitié" title="Envoyer une demande">+</button>
-          </div>
-          <p class="form-feedback" id="formFeedback" aria-live="polite"></p>
-        </form>
-
-        <section class="suggestions-panel" id="suggestionsPanel" aria-label="Suggestions d’amis">
-          <div class="section-heading suggestion-heading">
-            <span>SUGGESTIONS</span>
-            <span class="contact-count" id="suggestionCount">0</span>
-          </div>
-          <p class="suggestion-empty" id="suggestionEmpty">Aucun nouveau profil.</p>
-          <ul class="suggestion-list" id="suggestionList"></ul>
-        </section>
-
-        <footer class="sidebar-footer">
-          <span class="status-dot"></span>
-          <span id="connectionStatus" role="status">Connexion au serveur…</span>
-        </footer>
       </aside>
 
       <section class="chat-panel" id="chatPanel">
@@ -186,7 +206,6 @@
               <span class="chat-presence" id="chatPresence"></span>
             </div>
             <div class="contact-header-actions">
-              <span class="chat-privacy-pill" id="chatPrivacyPill" hidden>Protection active</span>
               <div class="chat-menu-wrap">
                 <button class="chat-menu-button" id="chatMenuButton" type="button" aria-label="Options du contact" aria-haspopup="menu" aria-expanded="false">⋮</button>
                 <div class="chat-menu" id="chatMenu" role="menu" hidden>
@@ -284,9 +303,7 @@
               <code class="secret-box-value" id="createdAccountId"></code>
               <button class="secret-copy-button" id="copyCreatedId" type="button">Copier</button>
             </div>
-          </div>
-          <div class="secret-box">
-            <span class="secret-box-label">Clé de secours</span>
+            <span class="secret-box-label secret-box-label-secondary">Clé de secours</span>
             <div class="secret-box-row">
               <code class="secret-box-value" id="createdRecoveryKey"></code>
               <button class="secret-copy-button" id="copyCreatedRecoveryKey" type="button">Copier</button>
@@ -356,7 +373,7 @@
         <div class="account-dialog-header">
           <div>
             <p class="onboarding-eyebrow">COMPTE</p>
-            <h2 id="accountDialogTitle">Sécurité</h2>
+            <h2 id="accountDialogTitle">Mon compte</h2>
           </div>
           <button class="account-close-button" id="closeAccountDialog" type="button" aria-label="Fermer">×</button>
         </div>
@@ -386,21 +403,6 @@
           <h3 class="account-section-title">Application</h3>
           <p class="account-status-banner" id="installAppStatus">Installez Chathouz sur votre écran d’accueil pour un accès rapide.</p>
           <button class="account-secondary-button" id="installAppButton" type="button" hidden>Installer Chathouz</button>
-        </div>
-
-        <div class="account-section-form">
-          <h3 class="account-section-title">Confidentialité</h3>
-          <label class="privacy-option" for="screenPrivacyToggle">
-            <span class="privacy-option-copy">
-              <strong>Protection de l’écran</strong>
-              <span>Protection partagée avec les deux participants : Android bloque les captures et enregistrements, iOS les détecte et masque les enregistrements, et le contenu est masqué dès que l’application passe en arrière-plan.</span>
-            </span>
-            <span class="privacy-switch">
-              <input id="screenPrivacyToggle" type="checkbox" role="switch" aria-describedby="screenPrivacyStatus">
-              <span class="privacy-switch-track" aria-hidden="true"></span>
-            </span>
-          </label>
-          <p class="account-status-banner" id="screenPrivacyStatus">Désactivé · Activez la protection pour sécuriser vos conversations.</p>
         </div>
 
         <div class="account-section-form">
@@ -486,16 +488,7 @@
       </section>
     </div>
 
-    <div class="privacy-shield" id="privacyShield" role="alertdialog" aria-modal="true" aria-label="Contenu protégé" aria-hidden="true" hidden>
-      <div class="privacy-shield-inner">
-        <img src="/logo.svg" alt="" width="64" height="64">
-        <span class="privacy-shield-badge">MODE PRIVÉ</span>
-        <h2>Contenu masqué</h2>
-        <p>Chathouz masque vos conversations dès que l’application n’est plus au premier plan.</p>
-      </div>
-    </div>
-
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=20261211-pwa27"></script>
+    <script src="app.js?v=20261211-pwa32"></script>
   </body>
 </html>

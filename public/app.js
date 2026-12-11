@@ -105,7 +105,13 @@
   const recoverSubmit = document.getElementById("recoverSubmit");
   const backToLoginView = document.getElementById("backToLoginView");
   const openAccountModal = document.getElementById("openAccountModal");
-  const logoutQuickButton = document.getElementById("logoutQuickButton");
+  const profileOpenButton = document.getElementById("profileOpenButton");
+  const profileVerified = document.getElementById("profileVerified");
+  const sidebarScroll = document.getElementById("sidebarScroll");
+  const friendsOnlineCount = document.getElementById("friendsOnlineCount");
+  const friendsChevron = document.getElementById("friendsChevron");
+  const suggestionsSeeAll = document.getElementById("suggestionsSeeAll");
+  const suggestionsPanel = document.getElementById("suggestionsPanel");
   const accountDialog = document.getElementById("accountDialog");
   const closeAccountDialog = document.getElementById("closeAccountDialog");
   const accountModalId = document.getElementById("accountModalId");
@@ -130,9 +136,6 @@
   const accountBlockedAlert = document.getElementById("accountBlockedAlert");
   const enableNotificationsButton = document.getElementById("enableNotificationsButton");
   const notificationStatus = document.getElementById("notificationStatus");
-  const screenPrivacyToggle = document.getElementById("screenPrivacyToggle");
-  const screenPrivacyStatus = document.getElementById("screenPrivacyStatus");
-  const privacyShield = document.getElementById("privacyShield");
   const installAppButton = document.getElementById("installAppButton");
   const installAppStatus = document.getElementById("installAppStatus");
   const blockedUsersList = document.getElementById("blockedUsersList");
@@ -161,7 +164,6 @@
   const reactionSearch = document.getElementById("reactionSearch");
   const reactionTabs = document.getElementById("reactionTabs");
   const reactionPanels = document.getElementById("reactionPanels");
-  const chatPrivacyPill = document.getElementById("chatPrivacyPill");
   const voiceButton = document.getElementById("voiceButton");
   const recordingHint = document.getElementById("recordingHint");
   const connectionStatus = document.getElementById("connectionStatus");
@@ -318,7 +320,6 @@
   let reactionPickerAnchor = null;
   let reactionPickerPreviousFocus = null;
   let reactionPickerActiveGroup = "recent";
-  let privacyShieldTimer = null;
   let renderedContactId = null;
   let voiceAudioPlayer = null;
   let voicePlayingMessageId = null;
@@ -506,8 +507,7 @@
       outgoingRequests: [],
       suggestions: [],
       selectedId: null,
-      notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1",
-      screenPrivacyEnabled: false
+      notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1"
     };
   }
 
@@ -562,8 +562,7 @@
           outgoingRequests: [],
           suggestions: [],
           selectedId: typeof saved.selectedId === "string" ? saved.selectedId : null,
-          notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1",
-          screenPrivacyEnabled: false
+          notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1"
         };
       }
     } catch (error) {
@@ -767,181 +766,6 @@
     } catch (error) {
       console.warn("Impossible d’enregistrer la préférence de notifications.", error);
     }
-  }
-
-  let nativeGetDisplayMedia = null;
-  let nativeScreenProtectionState = null;
-  let nativeScreenshotListenerBound = false;
-
-  function nativePlatformName() {
-    try {
-      return window.Capacitor && typeof window.Capacitor.getPlatform === "function"
-        ? window.Capacitor.getPlatform()
-        : "web";
-    } catch {
-      return "web";
-    }
-  }
-
-  function getNativeScreenProtectionPlugin() {
-    const capacitor = window.Capacitor;
-    if (!capacitor || nativePlatformName() === "web") return null;
-    let plugin = capacitor.Plugins && capacitor.Plugins.ScreenProtection;
-    if (!plugin && typeof capacitor.registerPlugin === "function") {
-      try {
-        plugin = capacitor.registerPlugin("ScreenProtection");
-      } catch {
-        plugin = null;
-      }
-    }
-    return plugin && typeof plugin.setProtected === "function" ? plugin : null;
-  }
-
-  function isNativeScreenProtectionAvailable() {
-    return Boolean(getNativeScreenProtectionPlugin());
-  }
-
-  function syncNativeScreenProtection(enabled) {
-    const plugin = getNativeScreenProtectionPlugin();
-    if (!plugin || nativeScreenProtectionState === enabled) return;
-    nativeScreenProtectionState = Boolean(enabled);
-    Promise.resolve(plugin.setProtected({ enabled: Boolean(enabled) })).catch((error) => {
-      nativeScreenProtectionState = null;
-      console.warn("Impossible d’appliquer la protection native de l’écran.", error);
-    });
-  }
-
-  function bindNativeScreenshotDetection() {
-    const plugin = getNativeScreenProtectionPlugin();
-    if (!plugin || nativeScreenshotListenerBound || typeof plugin.addListener !== "function") return;
-    try {
-      const listener = plugin.addListener("screenshotTaken", () => {
-        if (!screenProtectionActive()) return;
-        showPrivacyShield();
-        setTimeout(() => {
-          if (!document.hidden && document.hasFocus()) hidePrivacyShield();
-        }, 1800);
-      });
-      if (listener && typeof listener.catch === "function") {
-        listener.catch(() => { nativeScreenshotListenerBound = false; });
-      }
-      nativeScreenshotListenerBound = true;
-    } catch (error) {
-      console.warn("Impossible de surveiller les captures d’écran natives.", error);
-    }
-  }
-
-  function screenProtectionActive() {
-    const contact = currentContact();
-    return state.screenPrivacyEnabled === true || Boolean(contact && contact.screenProtection === true);
-  }
-
-  function blockPageScreenCapture(enabled) {
-    const mediaDevices = navigator.mediaDevices;
-    if (!mediaDevices) return;
-    if (!nativeGetDisplayMedia && typeof mediaDevices.getDisplayMedia === "function") {
-      nativeGetDisplayMedia = mediaDevices.getDisplayMedia;
-    }
-    if (!nativeGetDisplayMedia) return;
-    try {
-      Object.defineProperty(mediaDevices, "getDisplayMedia", {
-        configurable: true,
-        value: enabled
-          ? () => Promise.reject(new DOMException("La capture d’écran est désactivée dans Chathouz.", "NotAllowedError"))
-          : nativeGetDisplayMedia.bind(mediaDevices)
-      });
-    } catch (error) {
-      console.warn("Impossible de bloquer la capture d’écran dans cette page.", error);
-    }
-  }
-
-  function privacyCapabilityText() {
-    const platform = nativePlatformName();
-    if (platform === "android") return "captures d’écran, enregistrements et aperçu multitâche bloqués";
-    if (platform === "ios") return "captures détectées et enregistrements masqués (iOS ne bloque pas les captures natives)";
-    return "aperçu multitâche masqué ; le blocage des captures nécessite l’application mobile";
-  }
-
-  function showPrivacyShield(autoHideMs = 0) {
-    if (!screenProtectionActive()) return;
-    clearTimeout(privacyShieldTimer);
-    privacyShieldTimer = null;
-    document.documentElement.classList.add("privacy-active");
-    if (!privacyShield) return;
-    privacyShield.hidden = false;
-    privacyShield.setAttribute("aria-hidden", "false");
-    if (autoHideMs > 0) {
-      privacyShieldTimer = setTimeout(() => {
-        privacyShieldTimer = null;
-        if (!document.hidden && document.hasFocus()) hidePrivacyShield();
-      }, autoHideMs);
-    }
-  }
-
-  function hidePrivacyShield() {
-    clearTimeout(privacyShieldTimer);
-    privacyShieldTimer = null;
-    document.documentElement.classList.remove("privacy-active");
-    if (!privacyShield) return;
-    privacyShield.hidden = true;
-    privacyShield.setAttribute("aria-hidden", "true");
-  }
-
-  function syncPrivacyShield() {
-    if (!screenProtectionActive()) {
-      hidePrivacyShield();
-      return;
-    }
-    if (document.hidden || !document.hasFocus()) showPrivacyShield();
-    else hidePrivacyShield();
-  }
-
-  function applyScreenPrivacy() {
-    const enabled = state.screenPrivacyEnabled === true;
-    const active = screenProtectionActive();
-    document.body.classList.toggle("privacy-protection", enabled);
-    document.body.classList.toggle("conversation-protection", active);
-    if (screenPrivacyToggle) screenPrivacyToggle.checked = enabled;
-    if (screenPrivacyStatus) {
-      if (enabled) {
-        screenPrivacyStatus.textContent = "Activée · " + privacyCapabilityText() + ".";
-      } else if (active) {
-        screenPrivacyStatus.textContent = "Protection active dans cette conversation · Votre contact l’a activée.";
-      } else {
-        screenPrivacyStatus.textContent = "Désactivée · Activez la protection pour sécuriser vos conversations.";
-      }
-    }
-    if (chatPrivacyPill) {
-      chatPrivacyPill.hidden = !active || !currentContact();
-      chatPrivacyPill.textContent = active ? "Protection active" : "";
-    }
-    blockPageScreenCapture(active);
-    syncNativeScreenProtection(active);
-    bindNativeScreenshotDetection();
-    syncPrivacyShield();
-  }
-
-  function setScreenPrivacyPreference(enabled) {
-    const next = Boolean(enabled);
-    const previous = state.screenPrivacyEnabled === true;
-    state.screenPrivacyEnabled = next;
-    applyScreenPrivacy();
-    showToast(next ? "Protection de l’écran activée." : "Protection de l’écran désactivée.");
-    if (!state.id || !ready || next === previous) return Promise.resolve();
-    return api("/me/privacy", {
-      method: "PATCH",
-      body: JSON.stringify({ screenProtection: next })
-    }).catch((error) => {
-      state.screenPrivacyEnabled = previous;
-      applyScreenPrivacy();
-      console.error("Impossible d’enregistrer la protection de l’écran.", error);
-      showToast("Impossible d’enregistrer la protection de l’écran.");
-    });
-  }
-
-  function adoptScreenPrivacyPreference(enabled) {
-    state.screenPrivacyEnabled = enabled === true;
-    applyScreenPrivacy();
   }
 
   function withTimeout(promise, ms, message) {
@@ -1753,7 +1577,7 @@
     myAvatar.disabled = !ready || !connectionAvailable;
     profilePhotoInput.disabled = !ready || !connectionAvailable;
     openAccountModal.disabled = !ready || !connectionAvailable;
-    logoutQuickButton.disabled = !ready || !connectionAvailable;
+    profileOpenButton.disabled = !ready || !connectionAvailable;
     suggestionList.querySelectorAll(".suggestion-add").forEach((button) => {
       button.disabled = !ready || !connectionAvailable;
     });
@@ -2026,6 +1850,8 @@
     const message = contact && contact.messages.find((entry) => entry.id === messageId);
     if (!message || message.deletedAt) return;
     if (!reactionPicker) return;
+    const selection = window.getSelection();
+    if (selection) selection.removeAllRanges();
     emojiPicker.hidden = true;
     closeChatMenu();
     reactionPickerMessageId = messageId;
@@ -2351,6 +2177,8 @@
     syncAppBadge();
     contactList.replaceChildren();
     contactCount.textContent = String(state.contacts.length);
+    const onlineCount = state.contacts.filter((contact) => contact.isOnline).length;
+    if (friendsOnlineCount) friendsOnlineCount.textContent = onlineCount + " en ligne";
     if (!state.contacts.length) {
       const empty = document.createElement("li");
       empty.className = "empty-contacts";
@@ -2375,10 +2203,19 @@
         ? ", " + unreadText
         : "";
       button.setAttribute("aria-label", "Ouvrir la conversation avec " + contact.name + ", " + presenceText + unreadLabel);
+      const avatarWrap = document.createElement("span");
+      avatarWrap.className = "list-avatar-wrap";
       const avatar = document.createElement("span");
       avatar.className = "list-avatar";
       renderAvatar(avatar, contact.name, contact.avatar);
       avatar.style.background = colorFor(contact.id);
+      avatarWrap.append(avatar);
+      if (contact.isOnline) {
+        const presenceDot = document.createElement("span");
+        presenceDot.className = "presence-dot online";
+        presenceDot.setAttribute("aria-hidden", "true");
+        avatarWrap.append(presenceDot);
+      }
       const text = document.createElement("span");
       text.className = "contact-text";
       const nameRow = document.createElement("span");
@@ -2386,27 +2223,27 @@
       const name = document.createElement("strong");
       name.textContent = contact.name;
       nameRow.append(name);
+      const preview = document.createElement("span");
+      preview.textContent = lastMessage(contact);
+      text.append(nameRow, preview);
+      button.append(avatarWrap, text);
+      const meta = document.createElement("span");
+      meta.className = "contact-meta";
+      if (contact.messages.length) {
+        const time = document.createElement("span");
+        time.className = "contact-time";
+        time.textContent = formatTime(contactLastTime(contact));
+        meta.append(time);
+      }
       if (contact.unreadCount > 0) {
         const unread = document.createElement("span");
         unread.className = "unread-count";
         unread.textContent = contact.unreadCount > 99 ? "99+" : String(contact.unreadCount);
         unread.setAttribute("aria-label", unreadText);
         unread.title = unreadText;
-        nameRow.append(unread);
+        meta.append(unread);
       }
-      const presence = document.createElement("span");
-      presence.className = "contact-presence" + (contact.isOnline ? " online" : "");
-      presence.textContent = presenceText;
-      const preview = document.createElement("span");
-      preview.textContent = lastMessage(contact);
-      text.append(nameRow, presence, preview);
-      button.append(avatar, text);
-      if (contact.messages.length) {
-        const time = document.createElement("span");
-        time.className = "contact-time";
-        time.textContent = formatTime(contact.messages[contact.messages.length - 1].createdAt);
-        button.append(time);
-      }
+      if (meta.childElementCount) button.append(meta);
       button.addEventListener("click", () => {
         selectContact(contact.id).catch((error) => {
           handleConversationFailure(contact.id, error);
@@ -2500,8 +2337,7 @@
     suggestionCount.textContent = String(suggestions.length);
     suggestionEmpty.hidden = suggestions.length > 0;
     suggestionList.replaceChildren();
-    const panel = document.getElementById("suggestionsPanel");
-    if (panel) panel.hidden = false;
+    if (suggestionsPanel) suggestionsPanel.hidden = false;
 
     for (const suggestion of suggestions) {
       const item = document.createElement("li");
@@ -2514,15 +2350,15 @@
       copy.className = "suggestion-copy";
       const name = document.createElement("strong");
       name.textContent = suggestion.name;
-      const id = document.createElement("span");
-      id.className = "suggestion-id";
-      id.textContent = suggestion.id;
       const details = document.createElement("span");
       details.className = "suggestion-details";
       details.textContent = suggestion.mutualFriends > 0
         ? suggestion.mutualFriends + " ami" + (suggestion.mutualFriends > 1 ? "s" : "") + " en commun"
         : "Nouveau profil";
-      copy.append(name, id, details);
+      const id = document.createElement("span");
+      id.className = "suggestion-id";
+      id.textContent = suggestion.id;
+      copy.append(name, details, id);
       const add = document.createElement("button");
       add.type = "button";
       add.className = "suggestion-add";
@@ -2532,6 +2368,14 @@
       add.addEventListener("click", () => addSuggestedFriend(suggestion, add));
       item.append(avatar, copy, add);
       suggestionList.append(item);
+    }
+
+    if (suggestionsSeeAll) {
+      const expandable = suggestions.length > 4;
+      suggestionsSeeAll.hidden = !expandable;
+      const expanded = expandable && suggestionList.classList.contains("show-all");
+      suggestionsSeeAll.textContent = expanded ? "Voir moins" : "Voir tout ›";
+      suggestionsSeeAll.setAttribute("aria-expanded", String(expanded));
     }
   }
 
@@ -2847,10 +2691,10 @@
       pressTimer = null;
       pressOrigin = null;
     };
-    bubble.addEventListener("pointerdown", (event) => {
+    row.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || event.target.closest("button,a,audio,input,textarea")) return;
       cancelLongPress();
-      pressOrigin = { x: event.clientX, y: event.clientY };
+      pressOrigin = { x: event.clientX, y: event.clientY, touch: event.pointerType === "touch" };
       pressTimer = setTimeout(() => {
         pressTimer = null;
         const origin = pressOrigin;
@@ -2860,16 +2704,17 @@
         openReactionPicker(message.id, bubble);
       }, 430);
     });
-    bubble.addEventListener("pointermove", (event) => {
+    row.addEventListener("pointermove", (event) => {
       if (!pressOrigin) return;
-      if (Math.abs(event.clientX - pressOrigin.x) > 10 || Math.abs(event.clientY - pressOrigin.y) > 10) {
+      const threshold = pressOrigin.touch ? 18 : 10;
+      if (Math.abs(event.clientX - pressOrigin.x) > threshold || Math.abs(event.clientY - pressOrigin.y) > threshold) {
         cancelLongPress();
       }
     });
-    bubble.addEventListener("pointerup", cancelLongPress);
-    bubble.addEventListener("pointerleave", cancelLongPress);
-    bubble.addEventListener("pointercancel", cancelLongPress);
-    bubble.addEventListener("contextmenu", (event) => {
+    row.addEventListener("pointerup", cancelLongPress);
+    row.addEventListener("pointerleave", cancelLongPress);
+    row.addEventListener("pointercancel", cancelLongPress);
+    row.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       cancelLongPress();
       openReactionPicker(message.id, bubble);
@@ -3007,10 +2852,13 @@
     myCode.textContent = state.id || "Connexion…";
     profileName.textContent = state.name || "Mon espace";
     renderAvatar(myAvatar, state.name, state.avatar);
-    openAccountModal.textContent = !state.id || state.hasPassword ? "Sécurité" : "⚠ Ajouter mot de passe";
-    openAccountModal.classList.toggle("warning", Boolean(state.id) && !state.hasPassword);
+    const needsPassword = Boolean(state.id) && !state.hasPassword;
+    openAccountModal.classList.toggle("warning", needsPassword);
+    openAccountModal.title = needsPassword ? "Ajouter un mot de passe" : "Ouvrir les paramètres";
+    openAccountModal.setAttribute("aria-label", needsPassword ? "Paramètres — ajouter un mot de passe" : "Ouvrir les paramètres");
     openAccountModal.disabled = !ready || !connectionAvailable;
-    logoutQuickButton.disabled = !ready || !connectionAvailable;
+    profileOpenButton.disabled = !ready || !connectionAvailable;
+    if (profileVerified) profileVerified.hidden = !(state.id && state.hasPassword);
     contactInput.disabled = !ready || !connectionAvailable;
     form.querySelector("button[type='submit']").disabled = !ready || !connectionAvailable;
     contactList.querySelectorAll(".contact-item").forEach((button) => {
@@ -3027,7 +2875,6 @@
     if (!selectedExists) {
       shell.classList.remove("mobile-chat");
       renderedContactId = null;
-      applyScreenPrivacy();
       return;
     }
     shell.classList.add("mobile-chat");
@@ -3041,7 +2888,6 @@
     chatPresence.classList.toggle("online", contact.isOnline || Boolean(contact.isTyping));
     chatPresence.classList.toggle("typing", Boolean(contact.isTyping));
     renderMessages(contact);
-    applyScreenPrivacy();
   }
 
   async function selectContact(id) {
@@ -3075,9 +2921,6 @@
     if (!Number.isSafeInteger(response.cursor)) {
       throw new Error("Le serveur a renvoyé un curseur de synchronisation invalide.");
     }
-    const protectionChanged = (contact.screenProtection === true) !== (response.screenProtection === true);
-    contact.screenProtection = response.screenProtection === true;
-    if (protectionChanged && state.selectedId === id) applyScreenPrivacy();
     let updated = false;
     let receivedMessage = false;
     if (initialSync) {
@@ -3252,7 +3095,6 @@
         unreadCount: friend.id === state.selectedId ? 0 : (friend.unreadCount || 0),
         isOnline: friend.isOnline === true,
         isTyping: oldContact ? Boolean(oldContact.isTyping) : false,
-        screenProtection: friend.screenProtection === true,
         avatarVersion: friend.avatarVersion || null,
         avatar: oldContact && oldContact.avatarVersion === (friend.avatarVersion || null)
           ? oldContact.avatar
@@ -3266,8 +3108,8 @@
       };
     });
     const changed =
-      JSON.stringify(state.contacts.map((contact) => [contact.id, contact.name, contact.unreadCount || 0, Boolean(contact.isOnline), Boolean(contact.screenProtection), contact.avatarVersion || null]).sort()) !==
-        JSON.stringify(nextContacts.map((contact) => [contact.id, contact.name, contact.unreadCount, contact.isOnline, Boolean(contact.screenProtection), contact.avatarVersion]).sort()) ||
+      JSON.stringify(state.contacts.map((contact) => [contact.id, contact.name, contact.unreadCount || 0, Boolean(contact.isOnline), contact.avatarVersion || null]).sort()) !==
+        JSON.stringify(nextContacts.map((contact) => [contact.id, contact.name, contact.unreadCount, contact.isOnline, contact.avatarVersion]).sort()) ||
       JSON.stringify(state.incomingRequests.map((request) => [request.id, request.status, request.name]).sort()) !==
         JSON.stringify(response.incoming.map((request) => [request.id, request.status, request.name]).sort()) ||
       JSON.stringify(state.outgoingRequests.map((request) => [request.id, request.status, request.name]).sort()) !==
@@ -3765,8 +3607,7 @@
         hasPassword: account.hasPassword === true,
         hasRecoveryKey: account.hasRecoveryKey === true,
         activeDevice: account.activeDevice || null,
-        sessionCreatedAt: account.sessionCreatedAt || null,
-        screenPrivacyEnabled: account.screenProtection === true
+        sessionCreatedAt: account.sessionCreatedAt || null
       };
       persist();
       if (account.replacedInactiveSession) {
@@ -3826,8 +3667,7 @@
         avatar: account.avatar || null,
         hasPassword: true,
         hasRecoveryKey: true,
-        activeDevice: account.activeDevice || null,
-        screenPrivacyEnabled: account.screenProtection === true
+        activeDevice: account.activeDevice || null
       };
       persist();
       showAccountCreatedBackup(account.id, account.recoveryKey);
@@ -3950,7 +3790,6 @@
     updateNotificationUi();
     updateInstallUi();
     renderBlockedUsers();
-    applyScreenPrivacy();
     accountDialog.showModal();
     loadBlockedUsers();
   }
@@ -4319,7 +4158,6 @@
           state.activeDevice = account.activeDevice || null;
           state.sessionCreatedAt = account.sessionCreatedAt || null;
           state.lastBlockedAttempt = account.lastBlockedAttempt || null;
-          adoptScreenPrivacyPreference(account.screenProtection === true);
           needsOnboarding = account.needsOnboarding === true;
           updateSplash(58, "Session vérifiée…");
         } catch (error) {
@@ -4906,6 +4744,18 @@
   });
 
   openAccountModal.addEventListener("click", openAccountDialogModal);
+  profileOpenButton.addEventListener("click", openAccountDialogModal);
+  suggestionsSeeAll.addEventListener("click", () => {
+    const expanded = suggestionList.classList.toggle("show-all");
+    suggestionsSeeAll.textContent = expanded ? "Voir moins" : "Voir tout ›";
+    suggestionsSeeAll.setAttribute("aria-expanded", String(expanded));
+  });
+  friendsChevron.addEventListener("click", () => {
+    const collapsed = !contactList.hidden;
+    contactList.hidden = collapsed;
+    friendsChevron.setAttribute("aria-expanded", String(!collapsed));
+    friendsChevron.setAttribute("aria-label", collapsed ? "Déplier la liste des amis" : "Replier la liste des amis");
+  });
   enableNotificationsButton.addEventListener("click", togglePushNotifications);
   if (installAppButton) installAppButton.addEventListener("click", promptInstall);
   closeAccountDialog.addEventListener("click", () => accountDialog.close());
@@ -4920,7 +4770,6 @@
   removeFriendDialog.addEventListener("close", () => { pendingFriendRemoval = null; });
   accountPasswordForm.addEventListener("submit", saveAccountPassword);
   regenerateRecoveryForm.addEventListener("submit", submitRegenerateRecovery);
-  logoutQuickButton.addEventListener("click", performLogout);
   logoutAccountButton.addEventListener("click", performLogout);
   window.addEventListener("storage", (event) => {
     if (event.key !== STORAGE_KEY) return;
@@ -5269,6 +5118,11 @@
     }
   });
   document.addEventListener("contextmenu", (event) => event.preventDefault());
+  messageArea.addEventListener("selectstart", (event) => {
+    if (!window.matchMedia("(pointer: coarse)").matches) return;
+    if (event.target.closest("input, textarea")) return;
+    event.preventDefault();
+  });
   voiceButton.addEventListener("click", () => {
     if (voiceState === "starting") {
       voiceCancelRequested = true;
@@ -5311,25 +5165,7 @@
       window.location.reload();
     });
   }
-  if (screenPrivacyToggle) {
-    screenPrivacyToggle.addEventListener("change", () => {
-      setScreenPrivacyPreference(screenPrivacyToggle.checked);
-    });
-  }
-  document.addEventListener("keydown", (event) => {
-    if (!screenProtectionActive()) return;
-    const key = String(event.key || "").toLowerCase();
-    const printScreen = event.key === "PrintScreen" || event.code === "PrintScreen";
-    const windowsSnippet = event.ctrlKey && event.shiftKey && key === "s";
-    const macCapture = event.metaKey && event.shiftKey && ["3", "4", "5"].includes(key);
-    if (printScreen || windowsSnippet || macCapture) showPrivacyShield(1800);
-  }, true);
-  window.addEventListener("beforeprint", () => showPrivacyShield());
-  window.addEventListener("afterprint", syncPrivacyShield);
-  window.addEventListener("blur", syncPrivacyShield);
-  window.addEventListener("focus", syncPrivacyShield);
   window.addEventListener("pagehide", () => {
-    if (screenProtectionActive()) showPrivacyShield();
     discardVoiceRecording();
   });
 
@@ -5337,17 +5173,14 @@
     if (document.hidden) {
       if (voiceState === "recording") stopRecording();
       else if (voiceState === "starting") voiceCancelRequested = true;
-      syncPrivacyShield();
       suspendBackgroundWork();
     } else {
-      syncPrivacyShield();
       resumeForegroundWork();
     }
   });
 
   async function bootstrap() {
     updateSplash(16, "Initialisation de Chathouz…");
-    applyScreenPrivacy();
     updateInstallUi();
     if ("serviceWorker" in navigator && window.isSecureContext) {
       registerServiceWorker().catch(() => {});
