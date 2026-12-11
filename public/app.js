@@ -31,8 +31,8 @@
   const TYPING_POLL_INTERVAL_MS = 1500;
   const TYPING_EXPIRY_MS = 4500;
   const API_TIMEOUT_MS = 15000;
-  const SPLASH_MIN_MS = 1050;
-  const SPLASH_EXIT_MS = 420;
+  const SPLASH_MIN_MS = 120;
+  const SPLASH_EXIT_MS = 220;
   const splashStartedAt = performance.now();
   const shell = document.querySelector(".app-shell");
   const appSplash = document.getElementById("appSplash");
@@ -243,19 +243,17 @@
       splashPromise = Promise.resolve();
       return splashPromise;
     }
-    updateSplash(88, "Presque prêt…");
-    const remaining = Math.max(0, SPLASH_MIN_MS - (performance.now() - splashStartedAt));
+    updateSplash(100, "Bienvenue.");
+    const elapsed = performance.now() - splashStartedAt;
+    const remaining = Math.max(0, SPLASH_MIN_MS - elapsed);
     splashPromise = new Promise((resolve) => {
       setTimeout(() => {
-        updateSplash(100, "Bienvenue.");
+        appSplash.classList.add("is-leaving");
+        appSplash.setAttribute("aria-busy", "false");
         setTimeout(() => {
-          appSplash.classList.add("is-leaving");
-          appSplash.setAttribute("aria-busy", "false");
-          setTimeout(() => {
-            appSplash.hidden = true;
-            resolve();
-          }, SPLASH_EXIT_MS);
-        }, 180);
+          appSplash.hidden = true;
+          resolve();
+        }, SPLASH_EXIT_MS);
       }, remaining);
     });
     return splashPromise;
@@ -1546,6 +1544,23 @@
   function applyRealtimeMessage(message) {
     const contact = realtimeContactForMessage(message);
     if (!contact) return;
+
+    if (message.from === state.id) {
+      const tempIndex = contact.messages.findIndex((known) =>
+        known.pending && known.type === message.type && known.content === message.content
+      );
+      if (tempIndex >= 0) {
+        const tempId = contact.messages[tempIndex].id;
+        contact.messages[tempIndex] = message;
+        persist();
+        if (state.selectedId === contact.id) {
+          reconcileTempMessageInDom(tempId, message, contact);
+        }
+        updateContactRow(contact);
+        return;
+      }
+    }
+
     const index = contact.messages.findIndex((known) => known.id === message.id);
     const isNew = index === -1;
     if (isNew) {
@@ -1567,9 +1582,21 @@
     }
 
     persist();
-    renderContacts();
-    renderHome();
-    if (state.selectedId === contact.id) renderMessages(contact);
+    updateContactRow(contact);
+    if (!welcomeScreen || !welcomeScreen.hidden) renderHome();
+
+    if (state.selectedId === contact.id) {
+      if (isNew) {
+        appendOrUpdateSingleMessage(contact, message, true);
+      } else {
+        const existingNode = messageArea.querySelector('[data-message-id="' + message.id + '"]');
+        if (existingNode) {
+          existingNode.replaceWith(createMessageElement(message, contact));
+        } else {
+          renderMessages(contact);
+        }
+      }
+    }
   }
 
   function applyRealtimeMessageUpdate(message) {
@@ -1583,9 +1610,16 @@
       contact.messages[index] = message;
     }
     persist();
-    renderContacts();
-    renderHome();
-    if (state.selectedId === contact.id) renderMessages(contact);
+    updateContactRow(contact);
+    if (!welcomeScreen || !welcomeScreen.hidden) renderHome();
+    if (state.selectedId === contact.id) {
+      const existingNode = messageArea.querySelector('[data-message-id="' + message.id + '"]');
+      if (existingNode) {
+        existingNode.replaceWith(createMessageElement(message, contact));
+      } else {
+        renderMessages(contact);
+      }
+    }
   }
 
   function applyRealtimeMessageDeletion(messageId) {
@@ -1595,9 +1629,22 @@
       contact.messages.splice(index, 1);
       if (editingMessageId === messageId) editingMessageId = null;
       persist();
-      renderContacts();
-      renderHome();
-      if (state.selectedId === contact.id) renderMessages(contact);
+      updateContactRow(contact);
+      if (!welcomeScreen || !welcomeScreen.hidden) renderHome();
+      if (state.selectedId === contact.id) {
+        const row = messageArea.querySelector('[data-message-id="' + messageId + '"]');
+        if (row) {
+          row.style.transition = "opacity 160ms ease, transform 160ms ease";
+          row.style.opacity = "0";
+          row.style.transform = "scale(0.92)";
+          setTimeout(() => {
+            row.remove();
+            if (!contact.messages.length) renderMessages(contact);
+          }, 160);
+        } else {
+          renderMessages(contact);
+        }
+      }
       return;
     }
   }
@@ -1613,6 +1660,16 @@
       if (ids.has(message.id) && data.readAt && message.readAt !== data.readAt) {
         message.readAt = data.readAt;
         changed = true;
+        if (state.selectedId === contact.id) {
+          const row = messageArea.querySelector('[data-message-id="' + message.id + '"]');
+          if (row) {
+            const receipt = row.querySelector(".message-receipt");
+            if (receipt) {
+              receipt.className = "message-receipt read";
+              receipt.textContent = "Vu";
+            }
+          }
+        }
       }
     }
     if (data.by === state.id && contact.unreadCount) {
@@ -1621,8 +1678,7 @@
     }
     if (!changed) return;
     persist();
-    renderContacts();
-    if (state.selectedId === contact.id) renderMessages(contact);
+    updateContactRow(contact);
   }
 
   function refreshChatPresence() {
@@ -1649,10 +1705,14 @@
       typingExpiryTimers.set(contact.id, setTimeout(() => {
         typingExpiryTimers.delete(contact.id);
         const current = state.contacts.find((entry) => entry.id === contact.id);
-        if (current) current.isTyping = false;
+        if (current) {
+          current.isTyping = false;
+          updateContactRow(current);
+        }
         refreshChatPresence();
       }, TYPING_EXPIRY_MS));
     }
+    updateContactRow(contact);
     refreshChatPresence();
   }
 
@@ -1660,8 +1720,8 @@
     const contact = state.contacts.find((entry) => entry.id === userId);
     if (!contact) return;
     contact.isOnline = online;
-    renderContacts();
-    renderHome();
+    updateContactRow(contact);
+    if (!welcomeScreen || !welcomeScreen.hidden) renderHome();
     if (state.selectedId === contact.id) refreshChatPresence();
   }
 
@@ -1769,8 +1829,62 @@
     toastTimer = setTimeout(() => toast.classList.remove("show"), 2800);
   }
 
+  const timeFormatter = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const dayFormatter = new Intl.DateTimeFormat("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric"
+  });
+
+  function messageEquals(left, right) {
+    if (left === right) return true;
+    if (!left || !right) return false;
+    if (
+      left.id !== right.id ||
+      left.from !== right.from ||
+      left.to !== right.to ||
+      left.type !== right.type ||
+      left.content !== right.content ||
+      left.updatedAt !== right.updatedAt ||
+      left.readAt !== right.readAt ||
+      left.deletedAt !== right.deletedAt ||
+      Boolean(left.pending) !== Boolean(right.pending) ||
+      Boolean(left.failed) !== Boolean(right.failed)
+    ) {
+      return false;
+    }
+    const leftReactions = left.reactions || {};
+    const rightReactions = right.reactions || {};
+    const leftKeys = Object.keys(leftReactions);
+    const rightKeys = Object.keys(rightReactions);
+    if (leftKeys.length !== rightKeys.length) return false;
+    for (const key of leftKeys) {
+      const leftUsers = leftReactions[key] || [];
+      const rightUsers = rightReactions[key] || [];
+      if (leftUsers.length !== rightUsers.length) return false;
+      for (let i = 0; i < leftUsers.length; i++) {
+        if (leftUsers[i] !== rightUsers[i]) return false;
+      }
+    }
+    return true;
+  }
+
+  function messageArraysEqual(left, right) {
+    if (left === right) return true;
+    if (!left || !right || left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) {
+      if (!messageEquals(left[i], right[i])) return false;
+    }
+    return true;
+  }
+
   function formatTime(timestamp) {
-    return new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }).format(new Date(timestamp));
+    try {
+      return timeFormatter.format(new Date(timestamp));
+    } catch {
+      return "";
+    }
   }
 
   function localDateKey(date) {
@@ -1784,12 +1898,11 @@
     yesterday.setDate(yesterday.getDate() - 1);
     if (localDateKey(date) === localDateKey(today)) return "Aujourd’hui";
     if (localDateKey(date) === localDateKey(yesterday)) return "Hier";
-    return new Intl.DateTimeFormat("fr-FR", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric"
-    }).format(date);
+    try {
+      return dayFormatter.format(date);
+    } catch {
+      return "";
+    }
   }
 
   function messagePreviewText(message) {
@@ -1813,8 +1926,15 @@
       const index = contact.messages.findIndex((message) => message.id === messageId);
       if (index >= 0) contact.messages[index] = result.message;
       persist();
-      renderMessages(contact);
-      renderContacts();
+      if (state.selectedId === contact.id) {
+        const existingNode = messageArea.querySelector('[data-message-id="' + messageId + '"]');
+        if (existingNode) {
+          existingNode.replaceWith(createMessageElement(result.message, contact));
+        } else {
+          renderMessages(contact);
+        }
+      }
+      updateContactRow(contact);
     } catch (error) {
       handleServerFailure(error, "Impossible d'ajouter la réaction.");
     }
@@ -1861,9 +1981,14 @@
       button.textContent = emoji;
       button.title = emoji;
       button.setAttribute("aria-label", "Réagir avec " + emoji);
-      button.addEventListener("click", () => chooseReaction(emoji));
       grid.append(button);
     }
+    grid.addEventListener("click", (event) => {
+      const button = event.target.closest(".reaction-choice");
+      if (button && button.dataset.emoji) {
+        chooseReaction(button.dataset.emoji);
+      }
+    });
     return grid;
   }
 
@@ -1965,11 +2090,19 @@
     reactionPickerCard.style.top = Math.round(top) + "px";
   }
 
+  let reactionPickerBuilt = false;
+  function ensureReactionPicker() {
+    if (reactionPickerBuilt) return;
+    reactionPickerBuilt = true;
+    buildReactionPicker();
+  }
+
   function openReactionPicker(messageId, anchor) {
     const contact = currentContact();
     const message = contact && contact.messages.find((entry) => entry.id === messageId);
     if (!message || message.deletedAt) return;
     if (!reactionPicker) return;
+    ensureReactionPicker();
     const selection = window.getSelection();
     if (selection) selection.removeAllRanges();
     emojiPicker.hidden = true;
@@ -2141,13 +2274,17 @@
       age <= MESSAGE_ACTION_WINDOW_MS;
   }
 
+  const graphemeSegmenter = typeof Intl !== "undefined" && Intl.Segmenter
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+
   function getEmojiOnlyInfo(content) {
     if (typeof content !== "string") return null;
     const trimmed = content.trim();
     if (!trimmed) return null;
     let segments;
-    if (typeof Intl !== "undefined" && Intl.Segmenter) {
-      segments = Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(trimmed), function (s) { return s.segment; });
+    if (graphemeSegmenter) {
+      segments = Array.from(graphemeSegmenter.segment(trimmed), function (s) { return s.segment; });
     } else {
       segments = Array.from(trimmed);
     }
@@ -2161,10 +2298,16 @@
   }
 
   function lastMessage(contact) {
+    if (contact.isTyping) return "Écrit en ce moment…";
     const message = contact.messages[contact.messages.length - 1];
     if (!message) return "Conversation privée";
+    if (message.deletedAt || message.type === "deleted") return "Message supprimé";
     if (message.type === "image") return "📷 Photo";
     if (message.type === "audio") return "🎙️ Note vocale";
+    if (message.content) {
+      const text = String(message.content).trim().replace(/\s+/g, " ");
+      return text.length > 38 ? text.slice(0, 38) + "…" : text;
+    }
     return "Message privé";
   }
 
@@ -2185,6 +2328,7 @@
 
   function renderHome() {
     if (!homeRecentList) return;
+    if (welcomeScreen && welcomeScreen.hidden) return;
     if (homeMyCode) homeMyCode.textContent = state.id || "CH-XXXXXX";
     if (homeFriendsCount) homeFriendsCount.textContent = String(state.contacts.length);
     const onlineCount = state.contacts.filter((contact) => contact.isOnline).length;
@@ -2293,6 +2437,78 @@
     });
   }
 
+  function updateContactRow(contact) {
+    if (!contactList) return;
+    syncAppBadge();
+    const item = contactList.querySelector('li[data-contact-id="' + contact.id + '"]');
+    if (!item) {
+      renderContacts();
+      return;
+    }
+    const button = item.querySelector(".contact-item");
+    if (!button) return;
+
+    const isActive = contact.id === state.selectedId;
+    const hasUnread = contact.unreadCount > 0;
+    button.classList.toggle("active", isActive);
+    button.classList.toggle("has-unread", hasUnread);
+
+    const avatarWrap = button.querySelector(".list-avatar-wrap");
+    let dot = avatarWrap ? avatarWrap.querySelector(".presence-dot") : null;
+    if (contact.isOnline) {
+      if (!dot && avatarWrap) {
+        dot = document.createElement("span");
+        dot.className = "presence-dot online";
+        dot.setAttribute("aria-hidden", "true");
+        avatarWrap.append(dot);
+      }
+    } else if (dot) {
+      dot.remove();
+    }
+
+    const preview = button.querySelector(".contact-preview");
+    if (preview) {
+      preview.textContent = lastMessage(contact);
+      preview.classList.toggle("is-typing", Boolean(contact.isTyping));
+    }
+
+    let meta = button.querySelector(".contact-meta");
+    if (!meta) {
+      meta = document.createElement("span");
+      meta.className = "contact-meta";
+      button.append(meta);
+    }
+    let timeEl = meta.querySelector(".contact-time");
+    if (contact.messages.length) {
+      if (!timeEl) {
+        timeEl = document.createElement("span");
+        timeEl.className = "contact-time";
+        meta.prepend(timeEl);
+      }
+      timeEl.textContent = formatTime(contactLastTime(contact));
+    } else if (timeEl) {
+      timeEl.remove();
+    }
+
+    let unreadEl = meta.querySelector(".unread-count");
+    if (contact.unreadCount > 0) {
+      if (!unreadEl) {
+        unreadEl = document.createElement("span");
+        unreadEl.className = "unread-count";
+        meta.append(unreadEl);
+      }
+      unreadEl.textContent = contact.unreadCount > 99 ? "99+" : String(contact.unreadCount);
+    } else if (unreadEl) {
+      unreadEl.remove();
+    }
+
+    if (contactCount) contactCount.textContent = String(state.contacts.length);
+    if (friendsOnlineCount) {
+      const onlineCount = state.contacts.filter((c) => c.isOnline).length;
+      friendsOnlineCount.textContent = onlineCount + " en ligne";
+    }
+  }
+
   function renderContacts() {
     syncAppBadge();
     contactList.replaceChildren();
@@ -2310,6 +2526,7 @@
     for (const contact of state.contacts) {
       const item = document.createElement("li");
       item.className = "contact-row";
+      item.dataset.contactId = contact.id;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "contact-item" +
@@ -2345,6 +2562,7 @@
       name.textContent = contact.name;
       nameRow.append(name);
       const preview = document.createElement("span");
+      preview.className = "contact-preview" + (contact.isTyping ? " is-typing" : "");
       preview.textContent = lastMessage(contact);
       text.append(nameRow, preview);
       button.append(avatarWrap, text);
@@ -2582,16 +2800,17 @@
     refreshVoicePlaybackUi();
   }
 
-  function renderMessage(message) {
+  function createMessageElement(message, contact = currentContact()) {
     const row = document.createElement("div");
     const outgoing = message.from === state.id;
-    const contact = currentContact();
-    row.className = "message-row" + (outgoing ? " outgoing" : " incoming");
+    row.className = "message-row" + (outgoing ? " outgoing" : " incoming") +
+      (message.pending ? " is-pending" : "") +
+      (message.failed ? " is-failed" : "");
     row.dataset.messageId = message.id;
     const avatar = document.createElement("span");
     avatar.className = "message-avatar";
-    avatar.textContent = initials(outgoing ? "Moi" : contact.name);
-    if (!outgoing) avatar.style.background = colorFor(contact.id);
+    avatar.textContent = initials(outgoing ? "Moi" : (contact ? contact.name : ""));
+    if (!outgoing && contact) avatar.style.background = colorFor(contact.id);
     const content = document.createElement("div");
     content.className = "message-content";
     const bubble = document.createElement("div");
@@ -2752,9 +2971,17 @@
     meta.append(time);
     if (outgoing) {
       const receipt = document.createElement("span");
-      receipt.className = "message-receipt" + (message.readAt ? " read" : "");
-      receipt.textContent = message.readAt ? "Vu" : "Envoyé";
+      receipt.className = "message-receipt" + (message.readAt ? " read" : "") + (message.pending ? " pending" : "") + (message.failed ? " failed" : "");
+      receipt.textContent = message.failed ? "Échec" : message.pending ? "Envoi…" : (message.readAt ? "Vu" : "Envoyé");
       meta.append(receipt);
+      if (message.failed) {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "message-retry";
+        retry.textContent = "Réessayer";
+        retry.addEventListener("click", () => retryMessage(message.id));
+        meta.append(retry);
+      }
     }
     bubble.append(meta);
     content.append(bubble);
@@ -2863,7 +3090,111 @@
     });
 
     row.append(avatar, content);
+    return row;
+  }
+
+  function renderMessage(message) {
+    const row = createMessageElement(message, currentContact());
     messageArea.append(row);
+    return row;
+  }
+
+  function appendOrUpdateSingleMessage(contact, message, animate = false) {
+    if (!contact || state.selectedId !== contact.id) return;
+    const existing = messageArea.querySelector('[data-message-id="' + message.id + '"]');
+    if (existing) {
+      const updatedNode = createMessageElement(message, contact);
+      existing.replaceWith(updatedNode);
+      scheduleMessageActionExpiry(contact);
+      refreshVoicePlaybackUi();
+      return;
+    }
+    const empty = messageArea.querySelector(".empty-conversation");
+    if (empty) empty.remove();
+
+    const dayLabels = messageArea.querySelectorAll(".day-label");
+    const currentDayKey = localDateKey(new Date(message.createdAt));
+    const lastDayNode = dayLabels.length ? dayLabels[dayLabels.length - 1] : null;
+    if (!lastDayNode || lastDayNode.dataset.dayKey !== currentDayKey) {
+      const day = document.createElement("div");
+      day.className = "day-label";
+      day.dataset.dayKey = currentDayKey;
+      day.textContent = formatDay(message.createdAt);
+      messageArea.append(day);
+    }
+
+    const node = createMessageElement(message, contact);
+    if (animate) node.classList.add("is-new");
+    messageArea.append(node);
+    messageArea.scrollTo({ top: messageArea.scrollHeight, behavior: "smooth" });
+    scheduleMessageActionExpiry(contact);
+    refreshVoicePlaybackUi();
+  }
+
+  function reconcileTempMessageInDom(tempId, savedMessage, contact) {
+    const existing = messageArea.querySelector('[data-message-id="' + tempId + '"]');
+    if (existing) {
+      const updatedNode = createMessageElement(savedMessage, contact);
+      existing.replaceWith(updatedNode);
+      scheduleMessageActionExpiry(contact);
+      refreshVoicePlaybackUi();
+    }
+  }
+
+  function updateMessageStatusInDom(messageId, pending, failed) {
+    const row = messageArea.querySelector('[data-message-id="' + messageId + '"]');
+    if (!row) return;
+    row.classList.toggle("is-pending", Boolean(pending));
+    row.classList.toggle("is-failed", Boolean(failed));
+    const receipt = row.querySelector(".message-receipt");
+    if (receipt) {
+      receipt.className = "message-receipt" + (pending ? " pending" : "") + (failed ? " failed" : "");
+      receipt.textContent = failed ? "Échec" : pending ? "Envoi…" : "Envoyé";
+    }
+    const meta = row.querySelector(".message-meta");
+    if (meta && failed && !meta.querySelector(".message-retry")) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "message-retry";
+      retry.textContent = "Réessayer";
+      retry.addEventListener("click", () => retryMessage(messageId));
+      meta.append(retry);
+    }
+  }
+
+  async function retryMessage(messageId) {
+    const contact = currentContact();
+    if (!contact) return;
+    const msg = contact.messages.find((m) => m.id === messageId);
+    if (!msg) return;
+    msg.pending = true;
+    msg.failed = false;
+    updateMessageStatusInDom(messageId, true, false);
+    const retryBtn = messageArea.querySelector('[data-message-id="' + messageId + '"] .message-retry');
+    if (retryBtn) retryBtn.remove();
+    const payload = {
+      to: contact.id,
+      type: msg.type,
+      content: msg.content,
+      ...(msg.durationMs ? { durationMs: msg.durationMs } : {}),
+      ...(msg.waveform ? { waveform: msg.waveform } : {})
+    };
+    try {
+      const result = await api("/messages", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      const index = contact.messages.findIndex((m) => m.id === messageId);
+      if (index >= 0) contact.messages[index] = result.message;
+      persist();
+      reconcileTempMessageInDom(messageId, result.message, contact);
+      updateContactRow(contact);
+    } catch (err) {
+      console.error("Échec du nouvel essai:", err);
+      msg.pending = false;
+      msg.failed = true;
+      updateMessageStatusInDom(messageId, false, true);
+    }
   }
 
   function scheduleMessageActionExpiry(contact) {
@@ -2915,6 +3246,7 @@
       if (dayKey !== previousDay) {
         const day = document.createElement("div");
         day.className = "day-label";
+        day.dataset.dayKey = dayKey;
         day.textContent = formatDay(message.createdAt);
         messageArea.append(day);
         previousDay = dayKey;
@@ -2960,8 +3292,15 @@
       if (index >= 0) contact.messages[index] = response.message;
       editingMessageId = null;
       if (contact) {
-        renderMessages(contact);
-        renderContacts();
+        if (state.selectedId === contact.id) {
+          const existing = messageArea.querySelector('[data-message-id="' + messageId + '"]');
+          if (existing) {
+            existing.replaceWith(createMessageElement(response.message, contact));
+          } else {
+            renderMessages(contact);
+          }
+        }
+        updateContactRow(contact);
       }
     } catch (error) {
       console.error("Impossible de modifier le message.", error);
@@ -2978,8 +3317,21 @@
       const contact = state.contacts.find((entry) => entry.id === state.selectedId);
       if (contact) {
         contact.messages = contact.messages.filter((message) => message.id !== messageId);
-        renderMessages(contact);
-        renderContacts();
+        if (state.selectedId === contact.id) {
+          const row = messageArea.querySelector('[data-message-id="' + messageId + '"]');
+          if (row) {
+            row.style.transition = "opacity 160ms ease, transform 160ms ease";
+            row.style.opacity = "0";
+            row.style.transform = "scale(0.92)";
+            setTimeout(() => {
+              row.remove();
+              if (!contact.messages.length) renderMessages(contact);
+            }, 160);
+          } else {
+            renderMessages(contact);
+          }
+        }
+        updateContactRow(contact);
       }
       if (editingMessageId === messageId) editingMessageId = null;
     } catch (error) {
@@ -3056,7 +3408,9 @@
       messageArea.scrollTop = messageArea.scrollHeight;
     }
     markSelectedConversationRead();
-    await syncConversation(id);
+    syncConversation(id).catch((error) => {
+      handleConversationFailure(id, error);
+    });
   }
 
   async function syncConversation(id, notify) {
@@ -3073,7 +3427,7 @@
     let receivedMessage = false;
     if (initialSync) {
       const messages = response.messages.filter((message) => !message.deleted);
-      updated = JSON.stringify(contact.messages) !== JSON.stringify(messages);
+      updated = !messageArraysEqual(contact.messages, messages);
       contact.messages = messages;
     } else {
       for (const message of response.messages) {
@@ -3088,7 +3442,7 @@
           contact.messages.push(message);
           updated = true;
           if (notify && message.from !== state.id) receivedMessage = true;
-        } else if (JSON.stringify(contact.messages[index]) !== JSON.stringify(message)) {
+        } else if (!messageEquals(contact.messages[index], message)) {
           contact.messages[index] = message;
           updated = true;
         }
@@ -3100,7 +3454,7 @@
     if (updated) {
       contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
       persist();
-      renderContacts();
+      updateContactRow(contact);
       if (state.selectedId === id) renderMessages(contact);
     }
     if (receivedMessage) {
@@ -3116,21 +3470,66 @@
       ? state.contacts.find((entry) => entry.id === options.contactId)
       : currentContact();
     if (!contact || !ready) throw new Error("La conversation n'est pas prête.");
-    const payload = { to: contact.id, type, content, ...(extra && typeof extra === "object" ? extra : {}) };
-    const result = await api("/messages", {
-      method: "POST",
-      body: JSON.stringify(payload),
-      timeoutMs: options.timeoutMs
-    });
-    if (!contact.messages.some((message) => message.id === result.message.id)) {
-      contact.messages.push(result.message);
-      contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
-    }
+
+    const tempId = "temp-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    const tempMessage = {
+      id: tempId,
+      from: state.id,
+      to: contact.id,
+      type,
+      content,
+      mediaKey: null,
+      durationMs: extra && Number.isFinite(extra.durationMs) ? Math.round(extra.durationMs) : null,
+      waveform: extra && Array.isArray(extra.waveform) ? extra.waveform : null,
+      reactions: {},
+      createdAt: new Date().toISOString(),
+      updatedAt: null,
+      deletedAt: null,
+      readAt: null,
+      pending: true,
+      failed: false
+    };
+
+    contact.messages.push(tempMessage);
     stopTypingPing();
     persist();
-    render();
-    messageArea.scrollTop = messageArea.scrollHeight;
-    if (!isMobileViewport()) messageInput.focus();
+
+    if (state.selectedId === contact.id) {
+      appendOrUpdateSingleMessage(contact, tempMessage, true);
+    }
+    updateContactRow(contact);
+
+    const payload = { to: contact.id, type, content, ...(extra && typeof extra === "object" ? extra : {}) };
+    try {
+      const result = await api("/messages", {
+        method: "POST",
+        body: JSON.stringify(payload),
+        timeoutMs: options.timeoutMs
+      });
+      const index = contact.messages.findIndex((m) => m.id === tempId);
+      if (index >= 0) {
+        contact.messages[index] = result.message;
+      } else if (!contact.messages.some((m) => m.id === result.message.id)) {
+        contact.messages.push(result.message);
+      }
+      contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+      persist();
+
+      if (state.selectedId === contact.id) {
+        reconcileTempMessageInDom(tempId, result.message, contact);
+      }
+      updateContactRow(contact);
+      return result.message;
+    } catch (error) {
+      console.error("Échec de l'envoi du message:", error);
+      tempMessage.pending = false;
+      tempMessage.failed = true;
+      persist();
+      if (state.selectedId === contact.id) {
+        updateMessageStatusInDom(tempId, false, true);
+      }
+      throw error;
+    }
   }
 
   async function sendFriendRequest(value, feedbackEl = feedback) {
@@ -3217,9 +3616,8 @@
     }
   }
 
-  async function syncFriendRequests(notify) {
-    const response = await api("/friend-requests");
-    if (!Array.isArray(response.suggestions)) {
+  function applyFriendRequests(response, notify) {
+    if (!response || !Array.isArray(response.suggestions)) {
       throw new Error("Le serveur a renvoyé une liste de suggestions invalide.");
     }
     const oldContacts = new Map(state.contacts.map((contact) => [contact.id, contact]));
@@ -3282,6 +3680,11 @@
 
     if (notify && hasNewUnreadMessages) playMessageSound();
     setConnection("online", connectionLabel());
+  }
+
+  async function syncFriendRequests(notify) {
+    const response = await api("/friend-requests");
+    applyFriendRequests(response, notify);
   }
 
   async function syncContactAvatar(contact) {
@@ -4728,8 +5131,10 @@
     scheduleTypingStatusPoll(0);
   }
 
-  async function completeSessionSetup() {
-    await syncFriendRequests(false);
+  async function completeSessionSetup(options = {}) {
+    if (!options.skipFriendRequests) {
+      await syncFriendRequests(false);
+    }
     ready = true;
     persist();
     setConnection("online", connectionLabel());
@@ -4755,10 +5160,14 @@
     updateSplash(26, "Connexion au serveur…");
     setConnection("connecting", "Connexion au serveur…");
     let needsOnboarding = false;
+    let preloadedFriends = false;
     try {
       if (state.id && state.token) {
         try {
-          const account = await api("/me");
+          const [account, friendRequests] = await Promise.all([
+            api("/me"),
+            api("/friend-requests")
+          ]);
           if (account.id !== state.id) throw new Error("Le compte ne correspond pas à cette session.");
           state.name = account.name;
           state.bio = account.bio || null;
@@ -4770,7 +5179,9 @@
           state.lastBlockedAttempt = account.lastBlockedAttempt || null;
           setDndPreference(account.dnd === true);
           needsOnboarding = account.needsOnboarding === true;
-          updateSplash(58, "Session vérifiée…");
+          applyFriendRequests(friendRequests, false);
+          preloadedFriends = true;
+          updateSplash(72, "Session vérifiée…");
         } catch (error) {
           if (error.status !== 401) throw error;
           state = createEmptyState();
@@ -4803,8 +5214,8 @@
         }
       }
 
-      updateSplash(72, "Chargement de votre espace…");
-      await completeSessionSetup();
+      updateSplash(88, "Chargement de votre espace…");
+      await completeSessionSetup({ skipFriendRequests: preloadedFriends });
     } catch (error) {
       console.error("Impossible de démarrer la session Chathouz.", error);
       setConnection("offline", "Serveur indisponible");
@@ -5604,18 +6015,15 @@
     event.preventDefault();
     const text = messageInput.value.trim();
     if (!text) return;
-    const sendButton = composer.querySelector(".send-button");
-    sendButton.disabled = true;
+    messageInput.value = "";
+    messageInput.style.height = "33px";
+    if (!isMobileViewport()) messageInput.focus();
     try {
       await addMessage("text", text);
-      messageInput.value = "";
-      messageInput.style.height = "33px";
     } catch (error) {
       const contact = currentContact();
       if (contact) handleConversationFailure(contact.id, error);
       else handleServerFailure(error, "Impossible d'envoyer ce message.");
-    } finally {
-      sendButton.disabled = false;
     }
   });
   messageInput.addEventListener("keydown", (event) => {
@@ -5687,11 +6095,17 @@
         const button = document.createElement("button");
         button.type = "button";
         button.className = "emoji-choice";
+        button.dataset.emoji = emoji;
         button.textContent = emoji;
         button.setAttribute("aria-label", emoji);
-        button.addEventListener("click", () => insertEmoji(emoji));
         grid.append(button);
       }
+      grid.addEventListener("click", (event) => {
+        const button = event.target.closest(".emoji-choice");
+        if (button && button.dataset.emoji) {
+          insertEmoji(button.dataset.emoji);
+        }
+      });
       return grid;
     }
 
@@ -5781,17 +6195,23 @@
   });
   messageInput.addEventListener("blur", () => { stopTypingPing(); });
 
+  let emojiPickerBuilt = false;
+  function ensureEmojiPicker() {
+    if (emojiPickerBuilt) return;
+    emojiPickerBuilt = true;
+    buildEmojiPicker();
+  }
+
   const emojiButton = document.getElementById("emojiButton");
   emojiButton.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
+    ensureEmojiPicker();
     emojiPicker.hidden = !emojiPicker.hidden;
     if (!emojiPicker.hidden && typeof emojiPicker._resetEmojiSearch === "function") {
       emojiPicker._resetEmojiSearch();
     }
   });
-  buildEmojiPicker();
-  buildReactionPicker();
   document.addEventListener("click", (event) => {
     if (!emojiPicker.hidden && !emojiPicker.contains(event.target) && !emojiButton.contains(event.target)) {
       emojiPicker.hidden = true;

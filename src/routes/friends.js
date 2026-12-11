@@ -28,7 +28,7 @@ export async function handleFriendsRoute(request, env, ctx, url) {
     const [{ results: relationships }, unreadCounts, { results: users }] = await Promise.all([
       env.DB.prepare("SELECT * FROM friend_requests").all(),
       getUnreadCounts(env.DB, userId),
-      env.DB.prepare("SELECT * FROM users").all()
+      env.DB.prepare("SELECT id, name, onboarding_complete, avatar_version, screen_protection, created_at FROM users").all()
     ]);
     const rows = relationships || [];
     const usersMap = new Map((users || []).map((user) => [user.id, user]));

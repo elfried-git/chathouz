@@ -1,4 +1,4 @@
-const VERSION = "20261211-pwa38";
+const VERSION = "20261211-pwa39";
 const CACHE_NAME = "chathouz-shell-" + VERSION;
 const SHELL_URL = "/";
 const PRECACHE = [
