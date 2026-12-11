@@ -2,7 +2,8 @@
   "use strict";
 
   const platformName = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent;
-  if (/windows/i.test(platformName)) document.documentElement.classList.add("flag-emoji-polyfill");
+  const needsEmojiFont = /windows|linux|chrome ?os/i.test(platformName) && !/android/i.test(navigator.userAgent);
+  if (needsEmojiFont) document.documentElement.classList.add("emoji-font-polyfill");
 
   const STORAGE_KEY = "chathouz-state-v1";
   const LAST_ACCOUNT_KEY = "chathouz-last-account-id";
@@ -484,6 +485,8 @@
   let lastPushRecoveryAt = 0;
   let vapidPublicKey = null;
   let swRegistration = null;
+  let serviceWorkerReloading = false;
+  const hadServiceWorkerController = "serviceWorker" in navigator && Boolean(navigator.serviceWorker.controller);
   let deferredInstallPrompt = null;
   let pendingChatId = readChatIdFromLocation();
 
@@ -2757,7 +2760,10 @@
         if (emojiInfo) {
           bubble.classList.add("emoji-only", "emoji-only-" + emojiInfo.count);
         }
-        bubble.append(document.createTextNode(message.content));
+        const text = document.createElement("span");
+        text.className = "message-text";
+        text.textContent = message.content;
+        bubble.append(text);
       }
     }
 
@@ -5299,6 +5305,11 @@
   });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener("message", handleServiceWorkerMessage);
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadServiceWorkerController || serviceWorkerReloading) return;
+      serviceWorkerReloading = true;
+      window.location.reload();
+    });
   }
   if (screenPrivacyToggle) {
     screenPrivacyToggle.addEventListener("change", () => {
