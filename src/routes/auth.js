@@ -10,6 +10,7 @@ import {
   replaceSession,
   setPendingSecurityAlert
 } from "../auth.js";
+import { generateKeyPair, exportPublicKey } from "../crypto.js";
 import { publicAvatar, publicDisplayName, nowIso } from "../db.js";
 import { HttpError, assertNoParameters, json, readJson } from "../http.js";
 import { revokeUserSockets } from "../realtime.js";
@@ -59,10 +60,12 @@ export async function handleAuthRoute(request, env, ctx, url) {
     const createdAt = nowIso();
 
     if (keys.length === 0) {
+      const keyPair = await generateKeyPair();
+      const publicKeyB64 = await exportPublicKey(keyPair);
       await env.DB.batch([
         env.DB.prepare(
-          "INSERT INTO users (id, created_at, onboarding_complete) VALUES (?, ?, 0)"
-        ).bind(id, createdAt),
+          "INSERT INTO users (id, created_at, onboarding_complete, public_key) VALUES (?, ?, 0, ?)"
+        ).bind(id, createdAt, publicKeyB64),
         env.DB.prepare(
           "INSERT INTO sessions (user_id, token_hash, created_at, last_seen_at, device) VALUES (?, ?, ?, ?, ?)"
         ).bind(id, tokenHash, createdAt, createdAt, device)
@@ -78,11 +81,13 @@ export async function handleAuthRoute(request, env, ctx, url) {
     const passwordHash = await hashPassword(password);
     const recoveryKey = createRecoveryKey();
     const recoveryKeyHash = hashRecoveryKey(normalizeRecoveryKey(recoveryKey));
+    const keyPair = await generateKeyPair();
+    const publicKeyB64 = await exportPublicKey(keyPair);
 
     await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO users (id, created_at, name, onboarding_complete, password_hash, recovery_key_hash) VALUES (?, ?, ?, 1, ?, ?)"
-      ).bind(id, createdAt, name, passwordHash, recoveryKeyHash),
+        "INSERT INTO users (id, created_at, name, onboarding_complete, password_hash, recovery_key_hash, public_key) VALUES (?, ?, ?, 1, ?, ?, ?)"
+      ).bind(id, createdAt, name, passwordHash, recoveryKeyHash, publicKeyB64),
       env.DB.prepare(
         "INSERT INTO sessions (user_id, token_hash, created_at, last_seen_at, device) VALUES (?, ?, ?, ?, ?)"
       ).bind(id, tokenHash, createdAt, createdAt, device)

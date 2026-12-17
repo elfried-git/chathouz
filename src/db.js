@@ -120,7 +120,21 @@ export function publicMessage(env, row) {
   if (Array.isArray(waveform) && waveform.length) message.waveform = waveform.slice(0, 64);
   const reactions = normalizeReactions(parseJson(row.reactions, null));
   if (reactions) message.reactions = reactions;
+  if (row.public_key) message.publicKey = row.public_key;
+  if (row.iv) message.iv = row.iv;
+  if (row.ephemeral_public_key) message.ephemeralPublicKey = row.ephemeral_public_key;
+  if (row.ciphertext) message.ciphertext = row.ciphertext;
+  if (row.encrypted === 1) message.encrypted = true;
   return message;
+}
+
+export async function getUserPublicKey(db, userId) {
+  const row = await db.prepare("SELECT public_key FROM users WHERE id = ?").bind(userId).first();
+  return row && row.public_key ? row.public_key : null;
+}
+
+export async function setUserPublicKey(db, userId, publicKey) {
+  await db.prepare("UPDATE users SET public_key = ? WHERE id = ?").bind(publicKey, userId).run();
 }
 
 export async function getUnreadCounts(db, userId) {
