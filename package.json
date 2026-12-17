@@ -32,6 +32,11 @@
     "@capacitor/android": "^9.1.1",
     "@capacitor/core": "^9.1.1",
     "@capacitor/ios": "^9.1.1",
-    "@mmmike/web-push": "^1.5.0"
+    "@mmmike/web-push": "^1.5.0",
+    "workerd": "^1.20261216.1"
+  },
+  "allowScripts": {
+    "workerd@1.20261216.1": true,
+    "workerd@1.20261210.1": true
   }
 }

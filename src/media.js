@@ -104,9 +104,12 @@ export async function handleMediaRequest(request, env) {
   const contentType = object.httpMetadata?.contentType || "application/octet-stream";
   const size = object.size;
   const range = parseRange(request.headers.get("range"), size);
+  const download = url.searchParams.get("download") === "1";
+  const keySegments = key.split("/");
+  const fileName = keySegments[keySegments.length - 1] || "fichier";
   const commonHeaders = {
     "Content-Type": contentType,
-    "Content-Disposition": "inline",
+    "Content-Disposition": download ? `attachment; filename="${fileName}"` : "inline",
     "Cache-Control": "private, max-age=3600",
     "Accept-Ranges": "bytes"
   };

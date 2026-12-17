@@ -33,8 +33,9 @@
   const API_TIMEOUT_MS = 15000;
   const SPLASH_MIN_MS = 120;
   const SPLASH_EXIT_MS = 220;
-  const splashStartedAt = performance.now();
-  const shell = document.querySelector(".app-shell");
+const splashStartedAt = performance.now();
+let pendingReplyTo = null;
+const shell = document.querySelector(".app-shell");
   const appSplash = document.getElementById("appSplash");
   const appSplashProgress = document.getElementById("appSplashProgress");
   const appSplashBar = document.getElementById("appSplashBar");
@@ -196,8 +197,37 @@
   const chatPresence = document.getElementById("chatPresence");
   const viewContactProfileButton = document.getElementById("viewContactProfileButton");
   const messageArea = document.getElementById("messageArea");
-  const composer = document.getElementById("composer");
-  const messageInput = document.getElementById("messageInput");
+const composer = document.getElementById("composer");
+const messageInput = document.getElementById("messageInput");
+
+const replyBar = document.createElement("div");
+replyBar.className = "reply-bar";
+replyBar.innerHTML = `
+  <div class="reply-bar-content">
+    <div class="reply-bar-label">Répondre à</div>
+    <div class="reply-bar-preview"></div>
+  </div>
+  <button type="button" class="reply-bar-cancel" aria-label="Annuler la réponse">✕</button>
+`;
+replyBar.querySelector(".reply-bar-cancel").addEventListener("click", () => {
+  pendingReplyTo = null;
+  replyBar.classList.remove("visible");
+  messageInput.focus();
+});
+composer.parentNode.insertBefore(replyBar, composer);
+
+function setReplyTo(messageId, senderName, previewText) {
+  pendingReplyTo = messageId;
+  const preview = replyBar.querySelector(".reply-bar-preview");
+  preview.textContent = (senderName ? senderName + ": " : "") + previewText;
+  replyBar.classList.add("visible");
+  messageInput.focus();
+}
+
+function clearReplyTo() {
+  pendingReplyTo = null;
+  replyBar.classList.remove("visible");
+}
   const photoInput = document.getElementById("photoInput");
   const emojiPicker = document.getElementById("emojiPicker");
   const reactionPicker = document.getElementById("reactionPicker");
@@ -2800,6 +2830,61 @@
     refreshVoicePlaybackUi();
   }
 
+  function findMessageById(contact, id) {
+    if (!contact || !contact.messages) return null;
+    return contact.messages.find((m) => m.id === id) || null;
+  }
+
+  function downloadMedia(url) {
+    const downloadUrl = url + (url.includes("?") ? "&download=1" : "?download=1");
+    const fileName = url.split("/").pop().split("?")[0] || "fichier";
+    fetch(downloadUrl)
+      .then((response) => {
+        if (!response.ok) throw new Error("Téléchargement impossible.");
+        return response.blob();
+      })
+      .then((blob) => {
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = fileName;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(blobUrl);
+      })
+      .catch(() => showToast("Téléchargement impossible."));
+  }
+
+  function openImageLightbox(url) {
+    const overlay = document.createElement("div");
+    overlay.className = "image-lightbox-overlay";
+    overlay.addEventListener("click", () => closeImageLightbox(overlay));
+
+    const img = document.createElement("img");
+    img.src = url;
+    img.className = "image-lightbox";
+    img.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeImageLightbox(overlay);
+    });
+
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "image-lightbox-close";
+    close.textContent = "Fermer";
+    close.addEventListener("click", () => closeImageLightbox(overlay));
+
+    overlay.append(img, close);
+    document.body.append(overlay);
+    requestAnimationFrame(() => overlay.classList.add("is-open"));
+  }
+
+  function closeImageLightbox(overlay) {
+    overlay.classList.remove("is-open");
+    overlay.addEventListener("transitionend", () => overlay.remove(), { once: true });
+  }
+
   function createMessageElement(message, contact = currentContact()) {
     const row = document.createElement("div");
     const outgoing = message.from === state.id;
@@ -2823,6 +2908,11 @@
       image.className = "message-image";
       image.src = message.content;
       image.alt = outgoing ? "Photo envoyée" : "Photo reçue";
+      image.style.cursor = "pointer";
+      image.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openImageLightbox(message.content);
+      });
       bubble.append(image);
     } else if (message.type === "audio") {
       const label = document.createElement("span");
@@ -2960,6 +3050,22 @@
       }
     }
 
+    if (message.replyTo) {
+      const cited = findMessageById(contact, message.replyTo);
+      const citedSender = cited ? (cited.from === state.id ? "Vous" : (contact?.name || cited.from)) : "Contact";
+      const citedText = cited ? cited.content.replace(/\n/g, " ").slice(0, 70) : "";
+      const replyPreview = document.createElement("div");
+      replyPreview.className = "message-replied-to";
+      const senderSpan = document.createElement("span");
+      senderSpan.className = "replied-sender";
+      senderSpan.textContent = citedSender;
+      const textSpan = document.createElement("span");
+      textSpan.className = "replied-text";
+      textSpan.textContent = citedText;
+      replyPreview.append(senderSpan, textSpan);
+      bubble.append(replyPreview);
+    }
+
     const meta = document.createElement("div");
     meta.className = "message-meta";
     const time = document.createElement("time");
@@ -3034,6 +3140,19 @@
       actions.append(translate);
     }
 
+    if (message.type === "image" || message.type === "audio") {
+      const download = document.createElement("button");
+      download.type = "button";
+      download.className = "message-action";
+      download.textContent = "Télécharger";
+      download.setAttribute("aria-label", "Télécharger le fichier");
+      download.addEventListener("click", (event) => {
+        event.stopPropagation();
+        downloadMedia(message.content);
+      });
+      actions.append(download);
+    }
+
     if (outgoing && canManageMessage(message)) {
       if (message.type === "text") {
         const edit = document.createElement("button");
@@ -3055,15 +3174,37 @@
 
     let pressTimer = null;
     let pressOrigin = null;
+    let swipeStartX = null;
+    let swipeStartY = null;
+    let isSwiping = false;
+    let swipeDir = 0;
+
     const cancelLongPress = () => {
       clearTimeout(pressTimer);
       pressTimer = null;
       pressOrigin = null;
     };
+    const cancelSwipe = () => {
+      swipeStartX = null;
+      swipeStartY = null;
+      isSwiping = false;
+      swipeDir = 0;
+      row.classList.remove("is-swiping");
+      bubble.style.transform = "";
+      hint.style.opacity = "0";
+    };
+
+    const hint = document.createElement("div");
+    hint.className = "message-swipe-hint";
+    hint.textContent = "Répondre";
+
     row.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || event.target.closest("button,a,audio,input,textarea")) return;
+      if (event.button !== 0 || event.target.closest("button,a,audio,img,input,textarea")) return;
       cancelLongPress();
+      cancelSwipe();
       pressOrigin = { x: event.clientX, y: event.clientY, touch: event.pointerType === "touch" };
+      swipeStartX = event.clientX;
+      swipeStartY = event.clientY;
       pressTimer = setTimeout(() => {
         pressTimer = null;
         const origin = pressOrigin;
@@ -3074,22 +3215,75 @@
       }, 430);
     });
     row.addEventListener("pointermove", (event) => {
-      if (!pressOrigin) return;
-      const threshold = pressOrigin.touch ? 18 : 10;
-      if (Math.abs(event.clientX - pressOrigin.x) > threshold || Math.abs(event.clientY - pressOrigin.y) > threshold) {
+      if (!pressOrigin && swipeStartX == null) return;
+      const dx = event.clientX - swipeStartX;
+      const dy = event.clientY - swipeStartY;
+      const threshold = pressOrigin ? (pressOrigin.touch ? 18 : 10) : 18;
+
+      if (!isSwiping && pressOrigin && (Math.abs(dx) > threshold || Math.abs(dy) > threshold)) {
+        cancelLongPress();
+      }
+
+      if (pressOrigin) {
+        if (Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          isSwiping = true;
+          pressOrigin = null;
+          clearTimeout(pressTimer);
+          pressTimer = null;
+          row.classList.add("is-swiping");
+        }
+      }
+
+      if (isSwiping) {
+        swipeDir = dx;
+        const clamped = Math.max(0, Math.min(dx, 120));
+        bubble.style.transform = "translateX(" + clamped + "px)";
+        hint.style.opacity = String(Math.min(clamped / 60, 1));
+        hint.style.transform = "translateX(" + (clamped - 22) + "px)";
+      }
+    });
+    row.addEventListener("pointerup", (event) => {
+      if (isSwiping) {
+        const dx = event.clientX - swipeStartX;
+        if (dx > 70) {
+          const target = message.id;
+          if (pendingReplyTo === target) {
+            clearReplyTo();
+          } else {
+            const sender = message.from === state.id ? "Vous" : (contact?.name || message.from);
+            const preview = message.content.replace(/\n/g, " ").slice(0, 60);
+            setReplyTo(target, sender, preview);
+          }
+          cancelSwipe();
+        } else {
+          bubble.style.transform = "translateX(0px)";
+          hint.style.opacity = "0";
+          requestAnimationFrame(() => cancelSwipe());
+        }
+        return;
+      }
+      cancelLongPress();
+      cancelSwipe();
+    });
+    row.addEventListener("pointerleave", () => {
+      if (isSwiping) {
+        bubble.style.transform = "translateX(0px)";
+        hint.style.opacity = "0";
+        requestAnimationFrame(() => cancelSwipe());
+      } else {
         cancelLongPress();
       }
     });
-    row.addEventListener("pointerup", cancelLongPress);
-    row.addEventListener("pointerleave", cancelLongPress);
-    row.addEventListener("pointercancel", cancelLongPress);
+    row.addEventListener("pointercancel", cancelSwipe);
     row.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       cancelLongPress();
+      cancelSwipe();
       openReactionPicker(message.id, bubble);
     });
 
-    row.append(avatar, content);
+    const swipeHint = hint;
+    row.append(avatar, content, swipeHint);
     return row;
   }
 
@@ -3478,6 +3672,7 @@
       to: contact.id,
       type,
       content,
+      replyTo: options.replyTo || null,
       mediaKey: null,
       durationMs: extra && Number.isFinite(extra.durationMs) ? Math.round(extra.durationMs) : null,
       waveform: extra && Array.isArray(extra.waveform) ? extra.waveform : null,
@@ -3499,7 +3694,7 @@
     }
     updateContactRow(contact);
 
-    const payload = { to: contact.id, type, content, ...(extra && typeof extra === "object" ? extra : {}) };
+    const payload = { to: contact.id, type, content, ...(extra && typeof extra === "object" ? extra : {}), ...(options.replyTo ? { reply_to: options.replyTo } : {}) };
     try {
       const result = await api("/messages", {
         method: "POST",
@@ -6019,7 +6214,8 @@
     messageInput.style.height = "33px";
     if (!isMobileViewport()) messageInput.focus();
     try {
-      await addMessage("text", text);
+      await addMessage("text", text, undefined, { replyTo: pendingReplyTo });
+      clearReplyTo();
     } catch (error) {
       const contact = currentContact();
       if (contact) handleConversationFailure(contact.id, error);
