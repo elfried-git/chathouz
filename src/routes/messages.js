@@ -130,11 +130,15 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       if (mediaKey) await deleteMedia(env, mediaKey);
       throw error;
     }
+    const clientId = typeof body.clientId === "string" && /^temp-[a-zA-Z0-9-]{1,48}$/.test(body.clientId)
+      ? body.clientId
+      : undefined;
     const message = publicMessage(env, stored);
     const unread = await getUnreadTotal(env.DB, body.to).catch(() => 0);
     const publishPromise = publishEvent(env, ctx, [senderId, body.to], {
       type: "message:new",
       message,
+      ...(clientId ? { clientId } : {}),
       revision: Number(stored.revision)
     }, {
       userId: body.to,

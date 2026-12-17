@@ -57,6 +57,9 @@ describe("médias", () => {
     expect(fetched.status).toBe(200);
     expect(fetched.headers.get("content-type")).toBe("audio/webm");
     expect((await fetched.arrayBuffer()).byteLength).toBe(4);
+
+    const downloadAttempt = await SELF.fetch(ORIGIN + sent.message.content + "&download=1");
+    expect(downloadAttempt.status).toBe(403);
   });
 
   it("met à jour l'avatar et le réserve aux amis", async () => {

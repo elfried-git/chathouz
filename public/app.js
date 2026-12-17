@@ -7,7 +7,15 @@
 
   const STORAGE_KEY = "chathouz-state-v1";
   const LAST_ACCOUNT_KEY = "chathouz-last-account-id";
-  const COLORS = ["#8062dc", "#de7c89", "#4ea8a0", "#d6964e", "#6189d6", "#b96fb4", "#64a77c"];
+  const COLORS = [
+    "linear-gradient(135deg, #5b7fff, #3b82f6)",
+    "linear-gradient(135deg, #ec4899, #f43f5e)",
+    "linear-gradient(135deg, #8b5cf6, #06b6d4)",
+    "linear-gradient(135deg, #10b981, #0ea5e9)",
+    "linear-gradient(135deg, #f59e0b, #ef4444)",
+    "linear-gradient(135deg, #6366f1, #a855f7)",
+    "linear-gradient(135deg, #14b8a6, #22c55e)"
+  ];
   const EMOJI_GROUPS = [
     { id: "smileys", icon: "😀", name: "Smileys", items: ["😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","🫠","😉","😊","😇","🥰","😍","🤩","😘","😗","☺️","😚","😙","🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🫢","🫣","🤫","🤔","🫡","🤐","🤨","😐","😑","😶","🫥","😶‍🌫️","😏","😒","🙄","😬","😮‍💨","🤥","😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","😵‍💫","🤯","🤠","🥳","🥸","😎","🤓","🧐","😕","🫤","😟","🙁","☹️","😮","😯","😲","😳","🥺","🥹","😦","😧","😨","😰","😥","😢","😭","😱","😖","😣","😞","😓","😩","😫","🥱","😤","😡","😠","🤬","😈","👿","💀","☠️","💩","🤡","👹","👺","👻","👽","👾","🤖","😺","😸","😹","😻","😼","😽","🙀","😿","😾"] },
     { id: "gestures", icon: "👋", name: "Gestes", items: ["👋","🤚","🖐️","✋","🖖","🫱","🫲","🫳","🫴","👌","🤌","🤏","✌️","🤞","🫰","🤟","🤘","🤙","👈","👉","👆","🖕","👇","☝️","🫵","👍","👎","✊","👊","🤛","🤜","👏","🙌","🫶","👐","🤲","🤝","🙏","✍️","💅","🤳","💪","🦾","🦿","🦵","🦶","👂","🦻","👃","🧠","🫀","🫁","🦷","🦴","👀","👁️","👅","👄","🫦","💋"] },
@@ -149,6 +157,11 @@ const shell = document.querySelector(".app-shell");
   const profileOpenButton = document.getElementById("profileOpenButton");
   const profileVerified = document.getElementById("profileVerified");
   const sidebarScroll = document.getElementById("sidebarScroll");
+  const storiesStrip = document.getElementById("storiesStrip");
+  const shareCodeButton = document.getElementById("shareCodeButton");
+  const openAddFriendDialogBtn = document.getElementById("openAddFriendDialog");
+  const addFriendDialog = document.getElementById("addFriendDialog");
+  const closeAddFriendDialogBtn = document.getElementById("closeAddFriendDialog");
   const friendsOnlineCount = document.getElementById("friendsOnlineCount");
   const friendsChevron = document.getElementById("friendsChevron");
   const suggestionsSeeAll = document.getElementById("suggestionsSeeAll");
@@ -1552,7 +1565,7 @@ function clearReplyTo() {
     if (!ready) return;
 
     if (data.type === "message:new") {
-      applyRealtimeMessage(data.message);
+      applyRealtimeMessage(data.message, data.clientId);
     } else if (data.type === "message:updated") {
       applyRealtimeMessageUpdate(data.message);
     } else if (data.type === "message:deleted") {
@@ -1576,34 +1589,53 @@ function clearReplyTo() {
     return state.contacts.find((contact) => contact.id === peerId) || null;
   }
 
-  function applyRealtimeMessage(message) {
+  function findPendingMessageIndex(contact, message, clientId) {
+    if (!contact || !message || message.from !== state.id) return -1;
+    if (typeof clientId === "string" && clientId) {
+      const byClientId = contact.messages.findIndex((known) => known.pending && known.id === clientId);
+      if (byClientId >= 0) return byClientId;
+    }
+    return contact.messages.findIndex((known) => {
+      if (!known.pending || known.type !== message.type) return false;
+      if (message.type === "text") return known.content === message.content;
+      if (message.type === "audio" && Number.isFinite(known.durationMs) && Number.isFinite(message.durationMs)) {
+        return Math.abs(known.durationMs - message.durationMs) <= 2000;
+      }
+      return true;
+    });
+  }
+
+  function upsertSavedMessage(contact, savedMessage, options = {}) {
+    const { tempId = null, clientId = null } = options;
+    const existingIndex = contact.messages.findIndex((known) => known.id === savedMessage.id);
+    const pendingIndex = tempId
+      ? contact.messages.findIndex((known) => known.id === tempId)
+      : findPendingMessageIndex(contact, savedMessage, clientId);
+
+    if (existingIndex >= 0) {
+      contact.messages[existingIndex] = savedMessage;
+      let reconciledFromId = null;
+      if (pendingIndex >= 0 && pendingIndex !== existingIndex) {
+        reconciledFromId = contact.messages[pendingIndex].id;
+        contact.messages.splice(pendingIndex, 1);
+      }
+      return { isNew: false, reconciledFromId };
+    }
+    if (pendingIndex >= 0) {
+      const reconciledFromId = contact.messages[pendingIndex].id;
+      contact.messages[pendingIndex] = savedMessage;
+      return { isNew: false, reconciledFromId };
+    }
+    contact.messages.push(savedMessage);
+    return { isNew: true, reconciledFromId: null };
+  }
+
+  function applyRealtimeMessage(message, clientId) {
     const contact = realtimeContactForMessage(message);
     if (!contact) return;
 
-    if (message.from === state.id) {
-      const tempIndex = contact.messages.findIndex((known) =>
-        known.pending && known.type === message.type && known.content === message.content
-      );
-      if (tempIndex >= 0) {
-        const tempId = contact.messages[tempIndex].id;
-        contact.messages[tempIndex] = message;
-        persist();
-        if (state.selectedId === contact.id) {
-          reconcileTempMessageInDom(tempId, message, contact);
-        }
-        updateContactRow(contact);
-        return;
-      }
-    }
-
-    const index = contact.messages.findIndex((known) => known.id === message.id);
-    const isNew = index === -1;
-    if (isNew) {
-      contact.messages.push(message);
-      contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
-    } else {
-      contact.messages[index] = message;
-    }
+    const { isNew, reconciledFromId } = upsertSavedMessage(contact, message, { clientId });
+    contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
 
     if (isNew && message.from !== state.id) {
       if (contact.id === state.selectedId && !document.hidden) {
@@ -1616,24 +1648,21 @@ function clearReplyTo() {
       maybeNotifyIncomingMessage(contact, message);
     }
 
-    persist();
-    updateContactRow(contact);
-    if (!welcomeScreen || !welcomeScreen.hidden) renderHome();
-
     if (message.revision && Number.isFinite(Number(message.revision))) {
       contact.syncCursor = Math.max(Number(contact.syncCursor || 0), Number(message.revision));
     }
 
+    persist();
+    updateContactRow(contact);
+    if (!welcomeScreen || !welcomeScreen.hidden) renderHome();
+
     if (state.selectedId === contact.id) {
-      if (isNew) {
+      if (reconciledFromId) {
+        reconcileTempMessageInDom(reconciledFromId, message, contact);
+      } else if (isNew) {
         appendOrUpdateSingleMessage(contact, message, true);
       } else {
-        const existingNode = messageArea.querySelector('[data-message-id="' + message.id + '"]');
-        if (existingNode) {
-          existingNode.replaceWith(createMessageElement(message, contact));
-        } else {
-          renderMessages(contact);
-        }
+        reconcileTempMessageInDom(message.id, message, contact);
       }
     }
   }
@@ -1784,13 +1813,19 @@ function clearReplyTo() {
     indicator.classList.toggle("connecting", status === "connecting");
     contactInput.disabled = !ready || !connectionAvailable;
     form.querySelector("button[type='submit']").disabled = !ready || !connectionAvailable;
-    editProfileName.disabled = !ready || !connectionAvailable;
-    profileNameInput.disabled = !ready || !connectionAvailable;
-    profileNameForm.querySelector("button[type='submit']").disabled = !ready || !connectionAvailable;
-    myAvatar.disabled = !ready || !connectionAvailable;
+    if (editProfileName) editProfileName.disabled = !ready || !connectionAvailable;
+    if (profileNameInput) profileNameInput.disabled = !ready || !connectionAvailable;
+    if (profileNameForm) profileNameForm.querySelector("button[type='submit']").disabled = !ready || !connectionAvailable;
     profilePhotoInput.disabled = !ready || !connectionAvailable;
     openAccountModal.disabled = !ready || !connectionAvailable;
     profileOpenButton.disabled = !ready || !connectionAvailable;
+    if (openAddFriendDialogBtn) openAddFriendDialogBtn.disabled = !ready || !connectionAvailable;
+    if (shareCodeButton) shareCodeButton.disabled = !ready || !state.id;
+    if (storiesStrip) {
+      storiesStrip.querySelectorAll(".story-item").forEach((button) => {
+        button.disabled = !ready || !connectionAvailable;
+      });
+    }
     chatProfileButton.disabled = !ready || !connectionAvailable || !currentContact();
     viewContactProfileButton.disabled = !ready || !connectionAvailable || !currentContact();
     contactList.querySelectorAll(".contact-profile-trigger").forEach((button) => {
@@ -2545,7 +2580,70 @@ function clearReplyTo() {
     if (friendsOnlineCount) {
       const onlineCount = state.contacts.filter((c) => c.isOnline).length;
       friendsOnlineCount.textContent = onlineCount + " en ligne";
+      friendsOnlineCount.classList.toggle("empty", onlineCount === 0);
     }
+    renderStories();
+  }
+
+  function openAddFriendModal() {
+    if (!addFriendDialog) return;
+    setFeedback("Ajoutez une personne avec son identifiant.", "");
+    if (!addFriendDialog.open) addFriendDialog.showModal();
+    requestAnimationFrame(() => contactInput?.focus());
+  }
+
+  function renderStories() {
+    if (!storiesStrip) return;
+    storiesStrip.replaceChildren();
+    const sorted = [...state.contacts].sort((left, right) => {
+      if (Boolean(left.isOnline) !== Boolean(right.isOnline)) return right.isOnline ? 1 : -1;
+      return contactLastTime(right).localeCompare(contactLastTime(left));
+    });
+    for (const contact of sorted) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "story-item" + (contact.isOnline ? " is-online" : "") + (contact.id === state.selectedId ? " is-active" : "");
+      btn.disabled = !ready || !connectionAvailable;
+      btn.setAttribute("aria-label", "Ouvrir la discussion avec " + contact.name);
+
+      const wrap = document.createElement("span");
+      wrap.className = "story-avatar-wrap";
+      const avatar = document.createElement("span");
+      avatar.className = "story-avatar";
+      renderAvatar(avatar, contact.name, contact.avatar);
+      avatar.style.background = colorFor(contact.id);
+      wrap.append(avatar);
+      if (contact.isOnline) {
+        const dot = document.createElement("span");
+        dot.className = "story-online-dot";
+        dot.setAttribute("aria-hidden", "true");
+        wrap.append(dot);
+      }
+
+      const label = document.createElement("span");
+      label.className = "story-label";
+      label.textContent = contact.name;
+      btn.append(wrap, label);
+      btn.addEventListener("click", () => {
+        selectContact(contact.id).catch((error) => handleConversationFailure(contact.id, error));
+      });
+      storiesStrip.append(btn);
+    }
+
+    const invite = document.createElement("button");
+    invite.type = "button";
+    invite.className = "story-item story-invite";
+    invite.disabled = !ready || !connectionAvailable;
+    invite.setAttribute("aria-label", "Inviter ou ajouter un ami");
+    const inviteWrap = document.createElement("span");
+    inviteWrap.className = "story-avatar-wrap story-invite-wrap";
+    inviteWrap.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    const inviteLabel = document.createElement("span");
+    inviteLabel.className = "story-label";
+    inviteLabel.textContent = "Inviter";
+    invite.append(inviteWrap, inviteLabel);
+    invite.addEventListener("click", openAddFriendModal);
+    storiesStrip.append(invite);
   }
 
   function renderContacts() {
@@ -2553,7 +2651,11 @@ function clearReplyTo() {
     contactList.replaceChildren();
     contactCount.textContent = String(state.contacts.length);
     const onlineCount = state.contacts.filter((contact) => contact.isOnline).length;
-    if (friendsOnlineCount) friendsOnlineCount.textContent = onlineCount + " en ligne";
+    if (friendsOnlineCount) {
+      friendsOnlineCount.textContent = onlineCount + " en ligne";
+      friendsOnlineCount.classList.toggle("empty", onlineCount === 0);
+    }
+    renderStories();
     if (!state.contacts.length) {
       const empty = document.createElement("li");
       empty.className = "empty-contacts";
@@ -2924,6 +3026,7 @@ function clearReplyTo() {
       });
       bubble.append(image);
     } else if (message.type === "audio") {
+      bubble.classList.add("voice-bubble");
       const label = document.createElement("span");
       label.className = "voice-label";
       label.textContent = "Note vocale";
@@ -2956,11 +3059,23 @@ function clearReplyTo() {
 
       const wave = document.createElement("div");
       wave.className = "voice-wave";
-      const bars = Array.isArray(message.waveform) && message.waveform.length ? message.waveform : Array.from({ length: 28 }, () => 0.2);
-      bars.slice(0, 40).forEach((value) => {
+      const rawBars = Array.isArray(message.waveform) && message.waveform.length
+        ? message.waveform
+        : Array.from({ length: 22 }, () => 0.2);
+      const targetBarCount = 22;
+      const bars = rawBars.length <= targetBarCount
+        ? rawBars
+        : Array.from({ length: targetBarCount }, (_, index) => {
+            const start = Math.floor((index * rawBars.length) / targetBarCount);
+            const end = Math.max(start + 1, Math.floor(((index + 1) * rawBars.length) / targetBarCount));
+            let sum = 0;
+            for (let i = start; i < end; i++) sum += Number(rawBars[i]) || 0.15;
+            return sum / (end - start);
+          });
+      bars.forEach((value) => {
         const bar = document.createElement("span");
         bar.className = "voice-wave-bar";
-        bar.style.height = Math.max(12, Math.round((Number(value) || 0.15) * 100)) + "%";
+        bar.style.height = Math.max(18, Math.round((Number(value) || 0.15) * 100)) + "%";
         wave.append(bar);
       });
 
@@ -3155,12 +3270,12 @@ function clearReplyTo() {
       actions.append(translate);
     }
 
-    if (message.type === "image" || message.type === "audio") {
+    if (message.type === "image") {
       const download = document.createElement("button");
       download.type = "button";
       download.className = "message-action";
       download.textContent = "Télécharger";
-      download.setAttribute("aria-label", "Télécharger le fichier");
+      download.setAttribute("aria-label", "Télécharger la photo");
       download.addEventListener("click", (event) => {
         event.stopPropagation();
         downloadMedia(message.content);
@@ -3346,10 +3461,20 @@ function clearReplyTo() {
   }
 
   function reconcileTempMessageInDom(tempId, savedMessage, contact) {
-    const existing = messageArea.querySelector('[data-message-id="' + tempId + '"]');
-    if (existing) {
+    const tempNode = tempId && tempId !== savedMessage.id
+      ? messageArea.querySelector('[data-message-id="' + tempId + '"]')
+      : null;
+    const savedNodes = Array.from(messageArea.querySelectorAll('[data-message-id="' + savedMessage.id + '"]'));
+    if (savedNodes.length) {
       const updatedNode = createMessageElement(savedMessage, contact);
-      existing.replaceWith(updatedNode);
+      savedNodes[0].replaceWith(updatedNode);
+      for (let i = 1; i < savedNodes.length; i++) savedNodes[i].remove();
+      if (tempNode) tempNode.remove();
+      scheduleMessageActionExpiry(contact);
+      refreshVoicePlaybackUi();
+    } else if (tempNode) {
+      const updatedNode = createMessageElement(savedMessage, contact);
+      tempNode.replaceWith(updatedNode);
       scheduleMessageActionExpiry(contact);
       refreshVoicePlaybackUi();
     }
@@ -3390,6 +3515,7 @@ function clearReplyTo() {
       to: contact.id,
       type: msg.type,
       content: msg.content,
+      clientId: messageId,
       ...(msg.durationMs ? { durationMs: msg.durationMs } : {}),
       ...(msg.waveform ? { waveform: msg.waveform } : {})
     };
@@ -3398,8 +3524,8 @@ function clearReplyTo() {
         method: "POST",
         body: JSON.stringify(payload)
       });
-      const index = contact.messages.findIndex((m) => m.id === messageId);
-      if (index >= 0) contact.messages[index] = result.message;
+      upsertSavedMessage(contact, result.message, { tempId: messageId });
+      contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
       persist();
       reconcileTempMessageInDom(messageId, result.message, contact);
       updateContactRow(contact);
@@ -3558,14 +3684,17 @@ function clearReplyTo() {
 
   function render() {
     myCode.textContent = state.id || "Connexion…";
-    profileName.textContent = state.name || "Mon espace";
+    if (profileName) profileName.textContent = state.name || "Mon espace";
     renderAvatar(myAvatar, state.name, state.avatar);
+    myAvatar.style.background = colorFor(state.id || "moi");
     const needsPassword = Boolean(state.id) && !state.hasPassword;
     openAccountModal.classList.toggle("warning", needsPassword);
     openAccountModal.title = needsPassword ? "Ajouter un mot de passe" : "Ouvrir les paramètres";
     openAccountModal.setAttribute("aria-label", needsPassword ? "Paramètres — ajouter un mot de passe" : "Ouvrir les paramètres");
     openAccountModal.disabled = !ready || !connectionAvailable;
     profileOpenButton.disabled = !ready || !connectionAvailable;
+    if (openAddFriendDialogBtn) openAddFriendDialogBtn.disabled = !ready || !connectionAvailable;
+    if (shareCodeButton) shareCodeButton.disabled = !ready || !state.id;
     if (profileVerified) profileVerified.hidden = !(state.id && state.hasPassword);
     contactInput.disabled = !ready || !connectionAvailable;
     form.querySelector("button[type='submit']").disabled = !ready || !connectionAvailable;
@@ -3653,9 +3782,14 @@ function clearReplyTo() {
             updated = true;
           }
         } else if (index === -1) {
-          contact.messages.push(message);
+          const pendingIndex = findPendingMessageIndex(contact, message);
+          if (pendingIndex >= 0) {
+            contact.messages[pendingIndex] = message;
+          } else {
+            contact.messages.push(message);
+            if (notify && message.from !== state.id) receivedMessage = true;
+          }
           updated = true;
-          if (notify && message.from !== state.id) receivedMessage = true;
         } else if (!messageEquals(contact.messages[index], message)) {
           contact.messages[index] = message;
           updated = true;
@@ -3714,19 +3848,21 @@ function clearReplyTo() {
     }
     updateContactRow(contact);
 
-    const payload = { to: contact.id, type, content, ...(extra && typeof extra === "object" ? extra : {}), ...(options.replyTo ? { reply_to: options.replyTo } : {}) };
+    const payload = {
+      to: contact.id,
+      type,
+      content,
+      clientId: tempId,
+      ...(extra && typeof extra === "object" ? extra : {}),
+      ...(options.replyTo ? { reply_to: options.replyTo } : {})
+    };
     try {
       const result = await api("/messages", {
         method: "POST",
         body: JSON.stringify(payload),
         timeoutMs: options.timeoutMs
       });
-      const index = contact.messages.findIndex((m) => m.id === tempId);
-      if (index >= 0) {
-        contact.messages[index] = result.message;
-      } else if (!contact.messages.some((m) => m.id === result.message.id)) {
-        contact.messages.push(result.message);
-      }
+      upsertSavedMessage(contact, result.message, { tempId });
       contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
       persist();
 
@@ -3993,12 +4129,13 @@ function clearReplyTo() {
   }
 
   function closeProfileNameEditor() {
-    profileNameForm.hidden = true;
-    profileNameRow.hidden = false;
+    if (profileNameForm) profileNameForm.hidden = true;
+    if (profileNameRow) profileNameRow.hidden = false;
   }
 
   async function saveProfileName(event) {
     event.preventDefault();
+    if (!profileNameInput) return;
     const name = profileNameInput.value.trim().replace(/\s+/g, " ");
     if (!name || Array.from(name).length > 24) {
       showToast("Le nom doit contenir de 1 à 24 caractères.");
@@ -4013,7 +4150,7 @@ function clearReplyTo() {
       });
       state.name = account.name;
       persist();
-      profileName.textContent = state.name;
+      if (profileName) profileName.textContent = state.name;
       renderAvatar(myAvatar, state.name, state.avatar);
       renderProfileDialogIdentity();
       closeProfileNameEditor();
@@ -4550,7 +4687,7 @@ function clearReplyTo() {
     avatarEditor = null;
     avatarZoom.value = "100";
     profilePhotoInput.value = "";
-    myAvatar.disabled = !ready || !connectionAvailable;
+    profileOpenButton.disabled = !ready || !connectionAvailable;
     profilePhotoInput.disabled = !ready || !connectionAvailable;
     updateProfileDialogAvailability();
   }
@@ -4572,7 +4709,7 @@ function clearReplyTo() {
   async function saveProfilePhoto() {
     const file = profilePhotoInput.files && profilePhotoInput.files[0];
     if (!file) return;
-    myAvatar.disabled = true;
+    profileOpenButton.disabled = true;
     profilePhotoInput.disabled = true;
     try {
       await openAvatarEditor(file);
@@ -4580,7 +4717,7 @@ function clearReplyTo() {
       console.error("Impossible d'ouvrir la photo de profil.", error);
       showToast(error.message || "Impossible d'ouvrir cette photo.");
       profilePhotoInput.value = "";
-      myAvatar.disabled = !ready || !connectionAvailable;
+      profileOpenButton.disabled = !ready || !connectionAvailable;
       profilePhotoInput.disabled = !ready || !connectionAvailable;
     }
   }
@@ -5899,6 +6036,34 @@ function clearReplyTo() {
   document.getElementById("copyId").addEventListener("click", () => {
     copyText(state.id, "La copie n'est pas disponible. Votre code est " + state.id);
   });
+  if (shareCodeButton) {
+    shareCodeButton.addEventListener("click", async () => {
+      if (!state.id) return;
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({
+            title: "Chathouz",
+            text: "Rejoins-moi sur Chathouz avec mon code : " + state.id
+          });
+          return;
+        } catch (error) {
+          if (error && error.name === "AbortError") return;
+        }
+      }
+      copyText(state.id, "La copie n'est pas disponible. Votre code est " + state.id);
+    });
+  }
+  if (openAddFriendDialogBtn) {
+    openAddFriendDialogBtn.addEventListener("click", openAddFriendModal);
+  }
+  if (closeAddFriendDialogBtn && addFriendDialog) {
+    closeAddFriendDialogBtn.addEventListener("click", () => addFriendDialog.close());
+  }
+  if (addFriendDialog) {
+    addFriendDialog.addEventListener("click", (event) => {
+      if (event.target === addFriendDialog) addFriendDialog.close();
+    });
+  }
   copyCreatedId.addEventListener("click", () => {
     copyText(createdAccountId.textContent, "Votre code est " + createdAccountId.textContent);
   });
@@ -5916,15 +6081,17 @@ function clearReplyTo() {
     event.preventDefault();
     sendFriendRequest(contactInput.value);
   });
-  editProfileName.addEventListener("click", () => {
-    profileNameInput.value = state.name || "";
-    profileNameRow.hidden = true;
-    profileNameForm.hidden = false;
-    profileNameInput.focus();
-    profileNameInput.select();
-  });
-  profileNameForm.addEventListener("submit", saveProfileName);
-  cancelProfileName.addEventListener("click", closeProfileNameEditor);
+  if (editProfileName && profileNameInput && profileNameRow && profileNameForm) {
+    editProfileName.addEventListener("click", () => {
+      profileNameInput.value = state.name || "";
+      profileNameRow.hidden = true;
+      profileNameForm.hidden = false;
+      profileNameInput.focus();
+      profileNameInput.select();
+    });
+    profileNameForm.addEventListener("submit", saveProfileName);
+  }
+  if (cancelProfileName) cancelProfileName.addEventListener("click", closeProfileNameEditor);
   tabRegister.addEventListener("click", () => {
     setAuthView("register");
     onboardingNameInput.focus();
@@ -6099,7 +6266,6 @@ function clearReplyTo() {
       input.setSelectionRange(start, start);
     });
   });
-  myAvatar.addEventListener("click", () => profilePhotoInput.click());
   profilePhotoInput.addEventListener("change", saveProfilePhoto);
 
   function getAvatarPointerPos(event) {
@@ -6171,9 +6337,11 @@ function clearReplyTo() {
   avatarDialog.addEventListener("click", (event) => {
     if (event.target === avatarDialog) closeAvatarEditor();
   });
-  profileNameInput.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeProfileNameEditor();
-  });
+  if (profileNameInput) {
+    profileNameInput.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeProfileNameEditor();
+    });
+  }
   contactInput.addEventListener("input", () => {
     const start = contactInput.selectionStart;
     contactInput.value = contactInput.value.toUpperCase();

@@ -187,4 +187,28 @@ describe("temps réel", () => {
     });
     expect(second.status).toBe(401);
   });
+
+  it("relaie le clientId sur message:new pour réconcilier les messages optimistes", async () => {
+    const alice = await createAccount();
+    const bob = await createAccount();
+    await makeFriends(alice, bob);
+
+    const aliceSocket = await openSocket(alice);
+    const senderEcho = waitForMessage(aliceSocket.socket, (data) => data.type === "message:new");
+    const sent = await api("/api/messages", {
+      method: "POST",
+      user: alice,
+      body: {
+        to: bob.id,
+        type: "text",
+        content: "message avec clientId",
+        clientId: "temp-12345-abc"
+      }
+    });
+    const event = await senderEcho;
+    expect(event.message.id).toBe(sent.message.id);
+    expect(event.clientId).toBe("temp-12345-abc");
+
+    aliceSocket.socket.close(1000, "test");
+  });
 });
