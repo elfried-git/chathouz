@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { HttpError } from "./http.js";
 
-const MEDIA_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MEDIA_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function mediaSecret(env) {
   const secret = env.MEDIA_SIGNING_SECRET;
@@ -30,7 +30,7 @@ export async function putMedia(env, key, buffer, contentType) {
   await env.MEDIA.put(key, buffer, {
     httpMetadata: {
       contentType,
-      cacheControl: "private, max-age=3600"
+      cacheControl: "no-cache, no-store, must-revalidate"
     }
   });
   return key;
@@ -115,7 +115,7 @@ export async function handleMediaRequest(request, env) {
   const commonHeaders = {
     "Content-Type": contentType,
     "Content-Disposition": download ? `attachment; filename="${fileName}"` : "inline",
-    "Cache-Control": "private, max-age=3600",
+    "Cache-Control": "no-cache, no-store, must-revalidate",
     "Accept-Ranges": "bytes"
   };
 

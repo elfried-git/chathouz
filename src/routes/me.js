@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { authenticate, presenceIsOnline, replaceSession } from "../auth.js";
-import { isFriend, lastBlockedAttempt, publicAvatar, publicDisplayName } from "../db.js";
+import { isFriend, lastBlockedAttempt, publicAvatar, publicDisplayName, setUserPublicKey } from "../db.js";
 import { HttpError, json, readJson } from "../http.js";
 import { deleteMedia, putMedia, signMediaUrl } from "../media.js";
 import { publishEvent } from "../realtime.js";
@@ -207,8 +207,19 @@ export async function handleMeRoute(request, env, ctx, url) {
       isFriend: requesterIsFriend,
       isOnline: requesterIsFriend && presenceIsOnline(presence ? Number(presence.last_seen_ms) : 0),
       avatar: requesterIsFriend ? publicAvatar(env, user) : null,
-      avatarVersion: requesterIsFriend ? (user.avatar_version || null) : null
+      avatarVersion: requesterIsFriend ? (user.avatar_version || null) : null,
+      publicKey: requesterIsFriend ? (user.public_key || null) : null
     });
+  }
+
+  if (request.method === "PATCH" && url.pathname === "/api/me/public-key") {
+    const { userId } = await authenticate(request, env);
+    const body = await readJson(request);
+    if (Object.keys(body).length !== 1 || typeof body.public_key !== "string") {
+      throw new HttpError(400, "Indiquez une clé publique valide.");
+    }
+    await setUserPublicKey(env.DB, userId, body.public_key);
+    return json({ ok: true });
   }
 
   return null;

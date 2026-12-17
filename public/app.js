@@ -322,6 +322,131 @@ function clearReplyTo() {
   let recordingWaveBars = [];
   let voiceState = "idle";
   let voiceStartToken = 0;
+
+  /* --- Chiffrement pair à pair (E2EE) --- */
+  const E2EE_STORAGE_KEY = "chathouz-e2ee-key-v1";
+  let myPrivateKey = null;
+  let myKeyReady = false;
+
+  async function b64ToCryptoKey(b64, isPrivate) {
+    const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return crypto.subtle.importKey(
+      "raw", raw,
+      { name: "ECDH", namedCurve: "P-256" },
+      isPrivate, isPrivate ? ["deriveBits"] : []
+    );
+  }
+
+  async function cryptoKeyToB64(key) {
+    const raw = await crypto.subtle.exportKey("raw", key.publicKey || key);
+    return btoa(String.fromCharCode(...new Uint8Array(raw)));
+  }
+
+  async function ensureMyKeyPair() {
+    if (myKeyReady) return myPrivateKey;
+    try {
+      const saved = localStorage.getItem(E2EE_STORAGE_KEY);
+      if (saved) {
+        myPrivateKey = await b64ToCryptoKey(saved, true);
+      } else {
+        const pair = await crypto.subtle.generateKey(
+          { name: "ECDH", namedCurve: "P-256" },
+          true, ["deriveBits"]
+        );
+        myPrivateKey = pair.privateKey;
+        const publicB64 = await cryptoKeyToB64(pair);
+        localStorage.setItem(E2EE_STORAGE_KEY, btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("raw", pair.privateKey)))));
+        // Envoie la clé publique au serveur
+        try {
+          await api("/me/public-key", {
+            method: "PATCH",
+            body: JSON.stringify({ public_key: publicB64 })
+          });
+        } catch (error) {
+          console.warn("Impossible d’envoyer la clé publique au serveur.", error);
+        }
+      }
+      myKeyReady = true;
+      return myPrivateKey;
+    } catch (error) {
+      console.warn("Initialisation E2EE impossible.", error);
+      myKeyReady = false;
+      return null;
+    }
+  }
+
+  async function encryptTextFor(text, recipientPublicKeyB64) {
+    const recipientKey = await b64ToCryptoKey(recipientPublicKeyB64, false);
+    const ephemeral = await crypto.subtle.generateKey(
+      { name: "ECDH", namedCurve: "P-256" },
+      true, ["deriveBits"]
+    );
+    const sharedSecret = await crypto.subtle.deriveBits(
+      { name: "ECDH", public: recipientKey },
+      ephemeral.privateKey,
+      256
+    );
+    const derivedKey = await crypto.subtle.importKey(
+      "raw", sharedSecret,
+      { name: "AES-GCM", length: 256 },
+      false, ["encrypt", "decrypt"]
+    );
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv },
+      derivedKey,
+      new TextEncoder().encode(text)
+    );
+    const ephemeralRaw = await crypto.subtle.exportKey("raw", ephemeral.publicKey);
+    return {
+      iv: btoa(String.fromCharCode(...new Uint8Array(iv))),
+      ephemeralPublicKey: btoa(String.fromCharCode(...new Uint8Array(ephemeralRaw))),
+      ciphertext: btoa(String.fromCharCode(...new Uint8Array(ciphertext)))
+    };
+  }
+
+  async function decryptTextFrom(encrypted) {
+    if (!myPrivateKey) await ensureMyKeyPair();
+    if (!myPrivateKey) return null;
+    const iv = Uint8Array.from(atob(encrypted.iv), (c) => c.charCodeAt(0));
+    const ephemeralPublicKey = await b64ToCryptoKey(encrypted.ephemeralPublicKey, false);
+    const ciphertext = Uint8Array.from(atob(encrypted.ciphertext), (c) => c.charCodeAt(0));
+    const sharedSecret = await crypto.subtle.deriveBits(
+      { name: "ECDH", public: ephemeralPublicKey },
+      myPrivateKey,
+      256
+    );
+    const derivedKey = await crypto.subtle.importKey(
+      "raw", sharedSecret,
+      { name: "AES-GCM", length: 256 },
+      false, ["decrypt"]
+    );
+    const plaintext = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv },
+      derivedKey,
+      ciphertext
+    );
+    return new TextDecoder().decode(plaintext);
+  }
+
+  async function decryptMessageIfNeeded(message) {
+    if (!message || !message.encrypted || !message.ciphertext) return message;
+    if (message.from === state.id) {
+      // L’expéditeur connaît déjà le contenu (gardé en clair localement)
+      return message;
+    }
+    try {
+      const decrypted = await decryptTextFrom(message);
+      if (decrypted !== null) {
+        message.content = decrypted;
+        message.encrypted = false;
+      }
+    } catch (error) {
+      console.warn("Déchiffrement E2EE impossible.", error);
+      message.content = "[Message chiffré – impossible de déchiffrer]";
+    }
+    return message;
+  }
   let voiceCancelRequested = false;
   const recordingStatus = document.getElementById("recordingStatus");
   const recordingLabel = document.getElementById("recordingLabel");
@@ -1468,7 +1593,9 @@ function clearReplyTo() {
       realtimeSocket = socket;
       socket.addEventListener("message", (event) => {
         if (realtimeSocket !== socket) return;
-        handleRealtimeEvent(event.data);
+        handleRealtimeEvent(event.data).catch((error) => {
+          console.warn("Événement temps réel ignoré.", error);
+        });
       });
       socket.addEventListener("close", (event) => handleRealtimeClose(socket, event));
       socket.addEventListener("error", () => {
@@ -1536,7 +1663,7 @@ function clearReplyTo() {
     scheduleRealtimeReconnect();
   }
 
-  function handleRealtimeEvent(raw) {
+  async function handleRealtimeEvent(raw) {
     let data;
     try {
       data = JSON.parse(raw);
@@ -1569,9 +1696,9 @@ function clearReplyTo() {
     if (!ready) return;
 
     if (data.type === "message:new") {
-      applyRealtimeMessage(data.message, data.clientId);
+      await applyRealtimeMessage(data.message, data.clientId);
     } else if (data.type === "message:updated") {
-      applyRealtimeMessageUpdate(data.message);
+      await applyRealtimeMessageUpdate(data.message);
     } else if (data.type === "message:deleted") {
       applyRealtimeMessageDeletion(data.id);
     } else if (data.type === "messages:read") {
@@ -1634,9 +1761,10 @@ function clearReplyTo() {
     return { isNew: true, reconciledFromId: null };
   }
 
-  function applyRealtimeMessage(message, clientId) {
+  async function applyRealtimeMessage(message, clientId) {
     const contact = realtimeContactForMessage(message);
     if (!contact) return;
+    await decryptMessageIfNeeded(message);
 
     const { isNew, reconciledFromId } = upsertSavedMessage(contact, message, { clientId });
     contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
@@ -1671,9 +1799,10 @@ function clearReplyTo() {
     }
   }
 
-  function applyRealtimeMessageUpdate(message) {
+  async function applyRealtimeMessageUpdate(message) {
     const contact = realtimeContactForMessage(message);
     if (!contact) return;
+    await decryptMessageIfNeeded(message);
     const index = contact.messages.findIndex((known) => known.id === message.id);
     if (index === -1) {
       contact.messages.push(message);
@@ -3715,6 +3844,7 @@ function clearReplyTo() {
     renderFriendRequests();
     renderFriendSuggestions();
     renderHome();
+    if (state.id) ensureMyKeyPair();
     const contact = currentContact();
     const selectedExists = Boolean(contact);
     welcome.hidden = selectedExists;
@@ -3745,6 +3875,14 @@ function clearReplyTo() {
     if (contact) {
       contact.unreadCount = 0;
       contact.isTyping = false;
+      if (!contact.publicKey) {
+        try {
+          const profile = await api("/users/" + encodeURIComponent(id));
+          if (profile.publicKey) contact.publicKey = profile.publicKey;
+        } catch (error) {
+          console.warn("Impossible de récupérer la clé publique du contact.", error);
+        }
+      }
     }
     persist();
     render();
@@ -3774,6 +3912,7 @@ function clearReplyTo() {
     let receivedMessage = false;
     if (initialSync) {
       const messages = response.messages.filter((message) => !message.deleted);
+      for (const m of messages) await decryptMessageIfNeeded(m);
       updated = !messageArraysEqual(contact.messages, messages);
       contact.messages = messages;
     } else {
@@ -3787,6 +3926,7 @@ function clearReplyTo() {
           }
         } else if (index === -1) {
           const pendingIndex = findPendingMessageIndex(contact, message);
+          await decryptMessageIfNeeded(message);
           if (pendingIndex >= 0) {
             contact.messages[pendingIndex] = message;
           } else {
@@ -3795,6 +3935,7 @@ function clearReplyTo() {
           }
           updated = true;
         } else if (!messageEquals(contact.messages[index], message)) {
+          await decryptMessageIfNeeded(message);
           contact.messages[index] = message;
           updated = true;
         }
@@ -3860,6 +4001,25 @@ function clearReplyTo() {
       ...(extra && typeof extra === "object" ? extra : {}),
       ...(options.replyTo ? { reply_to: options.replyTo } : {})
     };
+    let encryptedPayload = null;
+    if (type === "text" && contact.publicKey) {
+      try {
+        encryptedPayload = await encryptTextFor(content, contact.publicKey);
+      } catch (error) {
+        console.warn("Chiffrement E2EE impossible, envoi en clair.", error);
+      }
+    }
+    if (encryptedPayload) {
+      payload.content = "";
+      payload.iv = encryptedPayload.iv;
+      payload.ephemeral_public_key = encryptedPayload.ephemeralPublicKey;
+      payload.ciphertext = encryptedPayload.ciphertext;
+      payload.encrypted = 1;
+      tempMessage.encrypted = true;
+      tempMessage.iv = encryptedPayload.iv;
+      tempMessage.ephemeralPublicKey = encryptedPayload.ephemeralPublicKey;
+      tempMessage.ciphertext = encryptedPayload.ciphertext;
+    }
     try {
       const result = await api("/messages", {
         method: "POST",

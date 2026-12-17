@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { authenticate } from "../auth.js";
 import {
+  encryptFor,
   getCursor,
   getUnreadTotal,
+  getUserPublicKey,
+  importPublicKey,
   isBlockedEitherWay,
   isFriend,
   normalizeReactions,
@@ -103,18 +106,35 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       await putMedia(env, mediaKey, media.buffer, media.contentType);
     }
 
+    const recipientPublicKey = await getUserPublicKey(env.DB, body.to);
+    let encryptedContent = null;
+    let encryptedMeta = null;
+    if (body.type === "text" && recipientPublicKey) {
+      try {
+        const recipientKey = await importPublicKey(recipientPublicKey);
+        encryptedContent = await encryptFor(body.content, recipientKey);
+        encryptedMeta = { iv: encryptedContent.iv, ephemeral_public_key: encryptedContent.ephemeralPublicKey, ciphertext: encryptedContent.ciphertext, encrypted: 1 };
+      } catch (error) {
+        console.warn("Chiffrement E2EE impossible, envoi en clair.", error);
+      }
+    }
+
     const row = {
       id,
       from_user: senderId,
       to_user: body.to,
       type: body.type,
-      content: media.kind === "text" ? body.content : "",
+      content: encryptedMeta ? "" : (media.kind === "text" ? body.content : ""),
       media_key: mediaKey,
       duration_ms: null,
       waveform: null,
       reactions: null,
       reply_to: body.reply_to || null,
-      created_at: nowIso()
+      created_at: nowIso(),
+      iv: encryptedMeta ? encryptedMeta.iv : null,
+      ephemeral_public_key: encryptedMeta ? encryptedMeta.ephemeral_public_key : null,
+      ciphertext: encryptedMeta ? encryptedMeta.ciphertext : null,
+      encrypted: encryptedMeta ? 1 : 0
     };
     if (body.type === "audio") {
       const durationMs = Number(body.durationMs);
