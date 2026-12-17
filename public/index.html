@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#07090b">
+    <meta name="theme-color" content="#080c15">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,7 +13,7 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
-    <link rel="stylesheet" href="styles.css?v=20261211-pwa39">
+    <link rel="stylesheet" href="styles.css?v=20261217-pwa40">
   </head>
   <body>
     <div class="app-splash" id="appSplash" aria-busy="true">
@@ -34,49 +34,62 @@
     <main class="app-shell">
       <aside class="sidebar" id="sidebar">
         <div class="sidebar-scroll" id="sidebarScroll">
-          <header class="brand">
-            <img class="brand-mark" src="/logo.svg" alt="" width="38" height="38">
-            <span class="brand-wordmark">chat<span class="brand-accent">houz</span></span>
-            <span class="brand-badge">BÊTA</span>
-          </header>
-
-          <section class="profile-card" aria-label="Mon profil">
-            <button class="profile-avatar" id="myAvatar" type="button" aria-label="Changer la photo de profil" title="Changer la photo de profil">M</button>
-            <input id="profilePhotoInput" type="file" accept="image/*" hidden>
-            <div class="profile-info">
-              <div class="profile-name-row" id="profileNameRow">
-                <strong id="profileName">Mon espace</strong>
+          <header class="sidebar-topbar">
+            <div class="brand">
+              <img class="brand-mark" src="/logo.svg" alt="" width="34" height="34">
+              <span class="brand-wordmark">chat<span class="brand-accent">houz</span></span>
+              <span class="brand-badge">BÊTA</span>
+            </div>
+            <div class="topbar-actions">
+              <input id="profilePhotoInput" type="file" accept="image/*" hidden>
+              <button class="topbar-avatar-button" id="profileOpenButton" type="button" aria-label="Ouvrir mon profil" title="Mon profil">
+                <span class="profile-avatar" id="myAvatar">M</span>
                 <span class="profile-verified" id="profileVerified" role="img" hidden title="Compte protégé par mot de passe" aria-label="Compte protégé par mot de passe">
                   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 10.5 3.4 3.4 7.6-8"/></svg>
                 </span>
-                <button class="edit-name-button" id="editProfileName" type="button" aria-label="Modifier mon nom" title="Modifier mon nom">
-                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m13.5 4.5 2 2M4 16l3.8-.8 8.6-8.6a1.8 1.8 0 0 0-2.6-2.6l-8.6 8.6L4 16Z"/></svg>
-                </button>
-              </div>
-              <form class="profile-name-form" id="profileNameForm" hidden>
-                <label class="sr-only" for="profileNameInput">Nom affiché</label>
-                <input id="profileNameInput" name="name" maxlength="24" autocomplete="nickname" placeholder="Votre nom" required>
-                <button class="name-save-button" type="submit" aria-label="Enregistrer le nom" title="Enregistrer">✓</button>
-                <button class="name-cancel-button" id="cancelProfileName" type="button" aria-label="Annuler la modification" title="Annuler">×</button>
-              </form>
-              <span class="profile-handle">
-                <code class="my-code" id="myCode"></code>
-                <button class="copy-button" id="copyId" type="button" aria-label="Copier mon identifiant" title="Copier mon identifiant">
-                  <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="6" width="9" height="11" rx="2"/><path d="M12 6V4a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2"/></svg>
-                </button>
+              </button>
+              <button class="topbar-icon-button" id="openAccountModal" type="button" aria-label="Ouvrir les paramètres" title="Paramètres">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+              </button>
+            </div>
+          </header>
+
+          <div class="code-card" aria-label="Mon identifiant">
+            <div class="code-card-main">
+              <span class="code-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20"><rect x="3" y="3" width="5.5" height="5.5" rx="1.2"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.2"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2"/><path d="M12 12h1.5v1.5H12zm3 0h2v2h-2zm-3 3h2v2h-2zm3 2h2v-1.5h-2z"/></svg>
               </span>
+              <span class="code-card-label">Mon code :</span>
+              <code class="my-code" id="myCode"></code>
+              <button class="copy-button" id="copyId" type="button" aria-label="Copier mon identifiant" title="Copier mon identifiant">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="6" width="9" height="11" rx="2"/><path d="M12 6V4a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h2"/></svg>
+              </button>
             </div>
-            <div class="profile-actions">
-              <button class="profile-action-button" id="profileOpenButton" type="button">Profil</button>
-              <button class="profile-action-button" id="openAccountModal" type="button">Paramètres</button>
-            </div>
-          </section>
+            <button class="share-button" id="shareCodeButton" type="button" aria-label="Partager mon code" title="Partager mon code">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+            </button>
+          </div>
+
+          <div class="section-heading friends-heading">
+            <span class="friends-heading-title">
+              <span>MES AMIS</span>
+              <span class="contact-count" id="contactCount">0</span>
+            </span>
+            <span class="friends-heading-meta">
+              <span class="friends-online" id="friendsOnlineCount">0 en ligne</span>
+              <button class="friends-chevron" id="friendsChevron" type="button" aria-expanded="true" aria-controls="contactList" aria-label="Replier la liste des amis">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+              </button>
+            </span>
+          </div>
+
+          <div class="stories-strip" id="storiesStrip" aria-label="Accès rapide aux amis"></div>
 
           <section class="friend-requests-panel" id="friendRequestsPanel" aria-label="Demandes d’amitié" hidden>
             <div class="request-group" id="incomingRequestsGroup" hidden>
               <div class="section-heading request-heading">
                 <span>DEMANDES REÇUES</span>
-                <span class="contact-count" id="incomingRequestCount">0</span>
+                <span class="contact-count request-count-badge" id="incomingRequestCount">0</span>
               </div>
               <ul class="friend-request-list" id="incomingRequestList"></ul>
             </div>
@@ -86,50 +99,16 @@
             </div>
           </section>
 
-          <div class="section-heading friends-heading">
-            <span>MES AMIS</span>
-            <span class="friends-heading-meta">
-              <span class="contact-count" id="contactCount">0</span>
-              <span class="friends-online" id="friendsOnlineCount">0 en ligne</span>
-              <button class="friends-chevron" id="friendsChevron" type="button" aria-expanded="true" aria-controls="contactList" aria-label="Replier la liste des amis">
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
-              </button>
-            </span>
-          </div>
-
           <ul class="contact-list friends-list" id="contactList" aria-label="Mes conversations"></ul>
-
-          <form class="add-contact" id="addContactForm">
-            <label for="contactId">Ajouter un ami</label>
-            <div class="add-contact-row">
-              <input id="contactId" name="contactId" placeholder="CH-AB12CD" maxlength="9" autocomplete="off" spellcheck="false" required>
-              <button type="submit" class="add-button" aria-label="Envoyer une demande d’amitié" title="Envoyer une demande">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-                  <path d="M12 5v14M5 12h14"/>
-                </svg>
-                <span>Ajouter</span>
-              </button>
-            </div>
-            <p class="form-feedback" id="formFeedback" aria-live="polite"></p>
-          </form>
-
-          <section class="suggestions-panel" id="suggestionsPanel" aria-label="Suggestions d’amis">
-            <div class="section-heading suggestion-heading">
-              <span>SUGGESTIONS</span>
-              <span class="suggestion-heading-meta">
-                <button class="see-all-button" id="suggestionsSeeAll" type="button" aria-expanded="false" aria-controls="suggestionList">Voir tout ›</button>
-                <span class="contact-count" id="suggestionCount">0</span>
-              </span>
-            </div>
-            <p class="suggestion-empty" id="suggestionEmpty">Aucun nouveau profil.</p>
-            <ul class="suggestion-list" id="suggestionList"></ul>
-          </section>
 
           <footer class="sidebar-footer">
             <span class="status-dot"></span>
             <span id="connectionStatus" role="status">Connexion au serveur…</span>
           </footer>
         </div>
+        <button class="fab-add-friend" id="openAddFriendDialog" type="button" aria-label="Ajouter un ami" title="Ajouter un ami">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
       </aside>
 
       <section class="chat-panel" id="chatPanel">
@@ -250,6 +229,7 @@
             <span class="recording-label" id="recordingLabel">Enregistrement</span>
             <span class="recording-time" id="recordingTime">0:00 / 0:20</span>
             <div class="recording-wave" id="recordingWave" aria-hidden="true"></div>
+            <button type="button" class="recording-cancel" id="voiceCancelButton" aria-label="Annuler l’enregistrement">Annuler</button>
           </div>
           <p class="composer-note" id="recordingHint">Entrée pour envoyer</p>
         </div>
@@ -624,7 +604,43 @@
       </section>
     </div>
 
+    <dialog class="onboarding-dialog add-friend-dialog" id="addFriendDialog" aria-labelledby="addFriendDialogTitle">
+      <div class="onboarding-card">
+        <div class="account-dialog-header">
+          <div>
+            <p class="onboarding-eyebrow">CERCLE</p>
+            <h2 id="addFriendDialogTitle">Ajouter un ami</h2>
+          </div>
+          <button class="account-close-button" id="closeAddFriendDialog" type="button" aria-label="Fermer">×</button>
+        </div>
+        <form class="add-contact add-contact-modal-form" id="addContactForm">
+          <label for="contactId">Code à 8 caractères</label>
+          <div class="add-contact-row">
+            <input id="contactId" name="contactId" placeholder="CH-AB12CD" maxlength="9" autocomplete="off" spellcheck="false" required>
+            <button type="submit" class="add-button" aria-label="Envoyer une demande d’amitié" title="Envoyer une demande">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+              <span>Ajouter</span>
+            </button>
+          </div>
+          <p class="form-feedback" id="formFeedback" aria-live="polite"></p>
+        </form>
+        <section class="suggestions-panel suggestions-modal-panel" id="suggestionsPanel" aria-label="Suggestions d’amis">
+          <div class="section-heading suggestion-heading">
+            <span>SUGGESTIONS</span>
+            <span class="suggestion-heading-meta">
+              <button class="see-all-button" id="suggestionsSeeAll" type="button" aria-expanded="false" aria-controls="suggestionList">Voir tout ›</button>
+              <span class="contact-count" id="suggestionCount">0</span>
+            </span>
+          </div>
+          <p class="suggestion-empty" id="suggestionEmpty">Aucun nouveau profil.</p>
+          <ul class="suggestion-list" id="suggestionList"></ul>
+        </section>
+      </div>
+    </dialog>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=20261211-pwa39"></script>
+    <script src="app.js?v=20261217-pwa40"></script>
   </body>
 </html>

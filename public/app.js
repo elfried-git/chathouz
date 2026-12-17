@@ -7,7 +7,15 @@
 
   const STORAGE_KEY = "chathouz-state-v1";
   const LAST_ACCOUNT_KEY = "chathouz-last-account-id";
-  const COLORS = ["#8062dc", "#de7c89", "#4ea8a0", "#d6964e", "#6189d6", "#b96fb4", "#64a77c"];
+  const COLORS = [
+    "linear-gradient(135deg, #5b7fff, #3b82f6)",
+    "linear-gradient(135deg, #ec4899, #f43f5e)",
+    "linear-gradient(135deg, #8b5cf6, #06b6d4)",
+    "linear-gradient(135deg, #10b981, #0ea5e9)",
+    "linear-gradient(135deg, #f59e0b, #ef4444)",
+    "linear-gradient(135deg, #6366f1, #a855f7)",
+    "linear-gradient(135deg, #14b8a6, #22c55e)"
+  ];
   const EMOJI_GROUPS = [
     { id: "smileys", icon: "😀", name: "Smileys", items: ["😀","😃","😄","😁","😆","😅","🤣","😂","🙂","🙃","🫠","😉","😊","😇","🥰","😍","🤩","😘","😗","☺️","😚","😙","🥲","😋","😛","😜","🤪","😝","🤑","🤗","🤭","🫢","🫣","🤫","🤔","🫡","🤐","🤨","😐","😑","😶","🫥","😶‍🌫️","😏","😒","🙄","😬","😮‍💨","🤥","😌","😔","😪","🤤","😴","😷","🤒","🤕","🤢","🤮","🤧","🥵","🥶","🥴","😵","😵‍💫","🤯","🤠","🥳","🥸","😎","🤓","🧐","😕","🫤","😟","🙁","☹️","😮","😯","😲","😳","🥺","🥹","😦","😧","😨","😰","😥","😢","😭","😱","😖","😣","😞","😓","😩","😫","🥱","😤","😡","😠","🤬","😈","👿","💀","☠️","💩","🤡","👹","👺","👻","👽","👾","🤖","😺","😸","😹","😻","😼","😽","🙀","😿","😾"] },
     { id: "gestures", icon: "👋", name: "Gestes", items: ["👋","🤚","🖐️","✋","🖖","🫱","🫲","🫳","🫴","👌","🤌","🤏","✌️","🤞","🫰","🤟","🤘","🤙","👈","👉","👆","🖕","👇","☝️","🫵","👍","👎","✊","👊","🤛","🤜","👏","🙌","🫶","👐","🤲","🤝","🙏","✍️","💅","🤳","💪","🦾","🦿","🦵","🦶","👂","🦻","👃","🧠","🫀","🫁","🦷","🦴","👀","👁️","👅","👄","🫦","💋"] },
@@ -33,8 +41,9 @@
   const API_TIMEOUT_MS = 15000;
   const SPLASH_MIN_MS = 120;
   const SPLASH_EXIT_MS = 220;
-  const splashStartedAt = performance.now();
-  const shell = document.querySelector(".app-shell");
+const splashStartedAt = performance.now();
+let pendingReplyTo = null;
+const shell = document.querySelector(".app-shell");
   const appSplash = document.getElementById("appSplash");
   const appSplashProgress = document.getElementById("appSplashProgress");
   const appSplashBar = document.getElementById("appSplashBar");
@@ -148,6 +157,11 @@
   const profileOpenButton = document.getElementById("profileOpenButton");
   const profileVerified = document.getElementById("profileVerified");
   const sidebarScroll = document.getElementById("sidebarScroll");
+  const storiesStrip = document.getElementById("storiesStrip");
+  const shareCodeButton = document.getElementById("shareCodeButton");
+  const openAddFriendDialogBtn = document.getElementById("openAddFriendDialog");
+  const addFriendDialog = document.getElementById("addFriendDialog");
+  const closeAddFriendDialogBtn = document.getElementById("closeAddFriendDialog");
   const friendsOnlineCount = document.getElementById("friendsOnlineCount");
   const friendsChevron = document.getElementById("friendsChevron");
   const suggestionsSeeAll = document.getElementById("suggestionsSeeAll");
@@ -196,8 +210,37 @@
   const chatPresence = document.getElementById("chatPresence");
   const viewContactProfileButton = document.getElementById("viewContactProfileButton");
   const messageArea = document.getElementById("messageArea");
-  const composer = document.getElementById("composer");
-  const messageInput = document.getElementById("messageInput");
+const composer = document.getElementById("composer");
+const messageInput = document.getElementById("messageInput");
+
+const replyBar = document.createElement("div");
+replyBar.className = "reply-bar";
+replyBar.innerHTML = `
+  <div class="reply-bar-content">
+    <div class="reply-bar-label">Répondre à</div>
+    <div class="reply-bar-preview"></div>
+  </div>
+  <button type="button" class="reply-bar-cancel" aria-label="Annuler la réponse">✕</button>
+`;
+replyBar.querySelector(".reply-bar-cancel").addEventListener("click", () => {
+  pendingReplyTo = null;
+  replyBar.classList.remove("visible");
+  messageInput.focus();
+});
+composer.parentNode.insertBefore(replyBar, composer);
+
+function setReplyTo(messageId, senderName, previewText) {
+  pendingReplyTo = messageId;
+  const preview = replyBar.querySelector(".reply-bar-preview");
+  preview.textContent = (senderName ? senderName + ": " : "") + previewText;
+  replyBar.classList.add("visible");
+  messageInput.focus();
+}
+
+function clearReplyTo() {
+  pendingReplyTo = null;
+  replyBar.classList.remove("visible");
+}
   const photoInput = document.getElementById("photoInput");
   const emojiPicker = document.getElementById("emojiPicker");
   const reactionPicker = document.getElementById("reactionPicker");
@@ -284,6 +327,7 @@
   const recordingLabel = document.getElementById("recordingLabel");
   const recordingTime = document.getElementById("recordingTime");
   const recordingWave = document.getElementById("recordingWave");
+  const voiceCancelButton = document.getElementById("voiceCancelButton");
   let messageAudioContext = null;
 
   function formatRecordingTime(ms) {
@@ -367,6 +411,9 @@
       ensureRecordingWaveBars(RECORDING_WAVE_BARS);
       updateRecordingUi();
       recordingUiTimer = setInterval(updateRecordingUi, 120);
+      if (voiceCancelButton) voiceCancelButton.hidden = false;
+    } else {
+      if (voiceCancelButton) voiceCancelButton.hidden = true;
     }
   }
 
@@ -380,6 +427,7 @@
     resetRecordingWave();
     if (recordingTime) recordingTime.textContent = "0:00 / 0:20";
     if (recordingLabel) recordingLabel.textContent = "Enregistrement";
+    if (voiceCancelButton) voiceCancelButton.hidden = true;
   }
   let messageExpiryTimer = null;
   let pendingFriendRemoval = null;
@@ -1517,7 +1565,7 @@
     if (!ready) return;
 
     if (data.type === "message:new") {
-      applyRealtimeMessage(data.message);
+      applyRealtimeMessage(data.message, data.clientId);
     } else if (data.type === "message:updated") {
       applyRealtimeMessageUpdate(data.message);
     } else if (data.type === "message:deleted") {
@@ -1541,34 +1589,53 @@
     return state.contacts.find((contact) => contact.id === peerId) || null;
   }
 
-  function applyRealtimeMessage(message) {
+  function findPendingMessageIndex(contact, message, clientId) {
+    if (!contact || !message || message.from !== state.id) return -1;
+    if (typeof clientId === "string" && clientId) {
+      const byClientId = contact.messages.findIndex((known) => known.pending && known.id === clientId);
+      if (byClientId >= 0) return byClientId;
+    }
+    return contact.messages.findIndex((known) => {
+      if (!known.pending || known.type !== message.type) return false;
+      if (message.type === "text") return known.content === message.content;
+      if (message.type === "audio" && Number.isFinite(known.durationMs) && Number.isFinite(message.durationMs)) {
+        return Math.abs(known.durationMs - message.durationMs) <= 2000;
+      }
+      return true;
+    });
+  }
+
+  function upsertSavedMessage(contact, savedMessage, options = {}) {
+    const { tempId = null, clientId = null } = options;
+    const existingIndex = contact.messages.findIndex((known) => known.id === savedMessage.id);
+    const pendingIndex = tempId
+      ? contact.messages.findIndex((known) => known.id === tempId)
+      : findPendingMessageIndex(contact, savedMessage, clientId);
+
+    if (existingIndex >= 0) {
+      contact.messages[existingIndex] = savedMessage;
+      let reconciledFromId = null;
+      if (pendingIndex >= 0 && pendingIndex !== existingIndex) {
+        reconciledFromId = contact.messages[pendingIndex].id;
+        contact.messages.splice(pendingIndex, 1);
+      }
+      return { isNew: false, reconciledFromId };
+    }
+    if (pendingIndex >= 0) {
+      const reconciledFromId = contact.messages[pendingIndex].id;
+      contact.messages[pendingIndex] = savedMessage;
+      return { isNew: false, reconciledFromId };
+    }
+    contact.messages.push(savedMessage);
+    return { isNew: true, reconciledFromId: null };
+  }
+
+  function applyRealtimeMessage(message, clientId) {
     const contact = realtimeContactForMessage(message);
     if (!contact) return;
 
-    if (message.from === state.id) {
-      const tempIndex = contact.messages.findIndex((known) =>
-        known.pending && known.type === message.type && known.content === message.content
-      );
-      if (tempIndex >= 0) {
-        const tempId = contact.messages[tempIndex].id;
-        contact.messages[tempIndex] = message;
-        persist();
-        if (state.selectedId === contact.id) {
-          reconcileTempMessageInDom(tempId, message, contact);
-        }
-        updateContactRow(contact);
-        return;
-      }
-    }
-
-    const index = contact.messages.findIndex((known) => known.id === message.id);
-    const isNew = index === -1;
-    if (isNew) {
-      contact.messages.push(message);
-      contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
-    } else {
-      contact.messages[index] = message;
-    }
+    const { isNew, reconciledFromId } = upsertSavedMessage(contact, message, { clientId });
+    contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
 
     if (isNew && message.from !== state.id) {
       if (contact.id === state.selectedId && !document.hidden) {
@@ -1581,20 +1648,21 @@
       maybeNotifyIncomingMessage(contact, message);
     }
 
+    if (message.revision && Number.isFinite(Number(message.revision))) {
+      contact.syncCursor = Math.max(Number(contact.syncCursor || 0), Number(message.revision));
+    }
+
     persist();
     updateContactRow(contact);
     if (!welcomeScreen || !welcomeScreen.hidden) renderHome();
 
     if (state.selectedId === contact.id) {
-      if (isNew) {
+      if (reconciledFromId) {
+        reconcileTempMessageInDom(reconciledFromId, message, contact);
+      } else if (isNew) {
         appendOrUpdateSingleMessage(contact, message, true);
       } else {
-        const existingNode = messageArea.querySelector('[data-message-id="' + message.id + '"]');
-        if (existingNode) {
-          existingNode.replaceWith(createMessageElement(message, contact));
-        } else {
-          renderMessages(contact);
-        }
+        reconcileTempMessageInDom(message.id, message, contact);
       }
     }
   }
@@ -1745,13 +1813,19 @@
     indicator.classList.toggle("connecting", status === "connecting");
     contactInput.disabled = !ready || !connectionAvailable;
     form.querySelector("button[type='submit']").disabled = !ready || !connectionAvailable;
-    editProfileName.disabled = !ready || !connectionAvailable;
-    profileNameInput.disabled = !ready || !connectionAvailable;
-    profileNameForm.querySelector("button[type='submit']").disabled = !ready || !connectionAvailable;
-    myAvatar.disabled = !ready || !connectionAvailable;
+    if (editProfileName) editProfileName.disabled = !ready || !connectionAvailable;
+    if (profileNameInput) profileNameInput.disabled = !ready || !connectionAvailable;
+    if (profileNameForm) profileNameForm.querySelector("button[type='submit']").disabled = !ready || !connectionAvailable;
     profilePhotoInput.disabled = !ready || !connectionAvailable;
     openAccountModal.disabled = !ready || !connectionAvailable;
     profileOpenButton.disabled = !ready || !connectionAvailable;
+    if (openAddFriendDialogBtn) openAddFriendDialogBtn.disabled = !ready || !connectionAvailable;
+    if (shareCodeButton) shareCodeButton.disabled = !ready || !state.id;
+    if (storiesStrip) {
+      storiesStrip.querySelectorAll(".story-item").forEach((button) => {
+        button.disabled = !ready || !connectionAvailable;
+      });
+    }
     chatProfileButton.disabled = !ready || !connectionAvailable || !currentContact();
     viewContactProfileButton.disabled = !ready || !connectionAvailable || !currentContact();
     contactList.querySelectorAll(".contact-profile-trigger").forEach((button) => {
@@ -2506,7 +2580,70 @@
     if (friendsOnlineCount) {
       const onlineCount = state.contacts.filter((c) => c.isOnline).length;
       friendsOnlineCount.textContent = onlineCount + " en ligne";
+      friendsOnlineCount.classList.toggle("empty", onlineCount === 0);
     }
+    renderStories();
+  }
+
+  function openAddFriendModal() {
+    if (!addFriendDialog) return;
+    setFeedback("Ajoutez une personne avec son identifiant.", "");
+    if (!addFriendDialog.open) addFriendDialog.showModal();
+    requestAnimationFrame(() => contactInput?.focus());
+  }
+
+  function renderStories() {
+    if (!storiesStrip) return;
+    storiesStrip.replaceChildren();
+    const sorted = [...state.contacts].sort((left, right) => {
+      if (Boolean(left.isOnline) !== Boolean(right.isOnline)) return right.isOnline ? 1 : -1;
+      return contactLastTime(right).localeCompare(contactLastTime(left));
+    });
+    for (const contact of sorted) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "story-item" + (contact.isOnline ? " is-online" : "") + (contact.id === state.selectedId ? " is-active" : "");
+      btn.disabled = !ready || !connectionAvailable;
+      btn.setAttribute("aria-label", "Ouvrir la discussion avec " + contact.name);
+
+      const wrap = document.createElement("span");
+      wrap.className = "story-avatar-wrap";
+      const avatar = document.createElement("span");
+      avatar.className = "story-avatar";
+      renderAvatar(avatar, contact.name, contact.avatar);
+      avatar.style.background = colorFor(contact.id);
+      wrap.append(avatar);
+      if (contact.isOnline) {
+        const dot = document.createElement("span");
+        dot.className = "story-online-dot";
+        dot.setAttribute("aria-hidden", "true");
+        wrap.append(dot);
+      }
+
+      const label = document.createElement("span");
+      label.className = "story-label";
+      label.textContent = contact.name;
+      btn.append(wrap, label);
+      btn.addEventListener("click", () => {
+        selectContact(contact.id).catch((error) => handleConversationFailure(contact.id, error));
+      });
+      storiesStrip.append(btn);
+    }
+
+    const invite = document.createElement("button");
+    invite.type = "button";
+    invite.className = "story-item story-invite";
+    invite.disabled = !ready || !connectionAvailable;
+    invite.setAttribute("aria-label", "Inviter ou ajouter un ami");
+    const inviteWrap = document.createElement("span");
+    inviteWrap.className = "story-avatar-wrap story-invite-wrap";
+    inviteWrap.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    const inviteLabel = document.createElement("span");
+    inviteLabel.className = "story-label";
+    inviteLabel.textContent = "Inviter";
+    invite.append(inviteWrap, inviteLabel);
+    invite.addEventListener("click", openAddFriendModal);
+    storiesStrip.append(invite);
   }
 
   function renderContacts() {
@@ -2514,7 +2651,11 @@
     contactList.replaceChildren();
     contactCount.textContent = String(state.contacts.length);
     const onlineCount = state.contacts.filter((contact) => contact.isOnline).length;
-    if (friendsOnlineCount) friendsOnlineCount.textContent = onlineCount + " en ligne";
+    if (friendsOnlineCount) {
+      friendsOnlineCount.textContent = onlineCount + " en ligne";
+      friendsOnlineCount.classList.toggle("empty", onlineCount === 0);
+    }
+    renderStories();
     if (!state.contacts.length) {
       const empty = document.createElement("li");
       empty.className = "empty-contacts";
@@ -2800,6 +2941,61 @@
     refreshVoicePlaybackUi();
   }
 
+  function findMessageById(contact, id) {
+    if (!contact || !contact.messages) return null;
+    return contact.messages.find((m) => m.id === id) || null;
+  }
+
+  function downloadMedia(url) {
+    const downloadUrl = url + (url.includes("?") ? "&download=1" : "?download=1");
+    const fileName = url.split("/").pop().split("?")[0] || "fichier";
+    fetch(downloadUrl)
+      .then((response) => {
+        if (!response.ok) throw new Error("Téléchargement impossible.");
+        return response.blob();
+      })
+      .then((blob) => {
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = fileName;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(blobUrl);
+      })
+      .catch(() => showToast("Téléchargement impossible."));
+  }
+
+  function openImageLightbox(url) {
+    const overlay = document.createElement("div");
+    overlay.className = "image-lightbox-overlay";
+    overlay.addEventListener("click", () => closeImageLightbox(overlay));
+
+    const img = document.createElement("img");
+    img.src = url;
+    img.className = "image-lightbox";
+    img.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeImageLightbox(overlay);
+    });
+
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "image-lightbox-close";
+    close.textContent = "Fermer";
+    close.addEventListener("click", () => closeImageLightbox(overlay));
+
+    overlay.append(img, close);
+    document.body.append(overlay);
+    requestAnimationFrame(() => overlay.classList.add("is-open"));
+  }
+
+  function closeImageLightbox(overlay) {
+    overlay.classList.remove("is-open");
+    overlay.addEventListener("transitionend", () => overlay.remove(), { once: true });
+  }
+
   function createMessageElement(message, contact = currentContact()) {
     const row = document.createElement("div");
     const outgoing = message.from === state.id;
@@ -2823,8 +3019,14 @@
       image.className = "message-image";
       image.src = message.content;
       image.alt = outgoing ? "Photo envoyée" : "Photo reçue";
+      image.style.cursor = "pointer";
+      image.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openImageLightbox(message.content);
+      });
       bubble.append(image);
     } else if (message.type === "audio") {
+      bubble.classList.add("voice-bubble");
       const label = document.createElement("span");
       label.className = "voice-label";
       label.textContent = "Note vocale";
@@ -2857,11 +3059,23 @@
 
       const wave = document.createElement("div");
       wave.className = "voice-wave";
-      const bars = Array.isArray(message.waveform) && message.waveform.length ? message.waveform : Array.from({ length: 28 }, () => 0.2);
-      bars.slice(0, 40).forEach((value) => {
+      const rawBars = Array.isArray(message.waveform) && message.waveform.length
+        ? message.waveform
+        : Array.from({ length: 22 }, () => 0.2);
+      const targetBarCount = 22;
+      const bars = rawBars.length <= targetBarCount
+        ? rawBars
+        : Array.from({ length: targetBarCount }, (_, index) => {
+            const start = Math.floor((index * rawBars.length) / targetBarCount);
+            const end = Math.max(start + 1, Math.floor(((index + 1) * rawBars.length) / targetBarCount));
+            let sum = 0;
+            for (let i = start; i < end; i++) sum += Number(rawBars[i]) || 0.15;
+            return sum / (end - start);
+          });
+      bars.forEach((value) => {
         const bar = document.createElement("span");
         bar.className = "voice-wave-bar";
-        bar.style.height = Math.max(12, Math.round((Number(value) || 0.15) * 100)) + "%";
+        bar.style.height = Math.max(18, Math.round((Number(value) || 0.15) * 100)) + "%";
         wave.append(bar);
       });
 
@@ -2960,6 +3174,28 @@
       }
     }
 
+    if (message.replyTo) {
+      const cited = findMessageById(contact, message.replyTo);
+      const citedSender = cited ? (cited.from === state.id ? "Vous" : (contact?.name || cited.from)) : "Contact";
+      const citedText = !cited
+        ? "Message cité"
+        : cited.type === "image"
+          ? "Photo"
+          : cited.type === "audio"
+            ? "Note vocale"
+            : cited.content.replace(/\n/g, " ").slice(0, 70);
+      const replyPreview = document.createElement("div");
+      replyPreview.className = "message-replied-to";
+      const senderSpan = document.createElement("span");
+      senderSpan.className = "replied-sender";
+      senderSpan.textContent = citedSender;
+      const textSpan = document.createElement("span");
+      textSpan.className = "replied-text";
+      textSpan.textContent = citedText;
+      replyPreview.append(senderSpan, textSpan);
+      bubble.prepend(replyPreview);
+    }
+
     const meta = document.createElement("div");
     meta.className = "message-meta";
     const time = document.createElement("time");
@@ -3034,6 +3270,19 @@
       actions.append(translate);
     }
 
+    if (message.type === "image") {
+      const download = document.createElement("button");
+      download.type = "button";
+      download.className = "message-action";
+      download.textContent = "Télécharger";
+      download.setAttribute("aria-label", "Télécharger la photo");
+      download.addEventListener("click", (event) => {
+        event.stopPropagation();
+        downloadMedia(message.content);
+      });
+      actions.append(download);
+    }
+
     if (outgoing && canManageMessage(message)) {
       if (message.type === "text") {
         const edit = document.createElement("button");
@@ -3055,15 +3304,38 @@
 
     let pressTimer = null;
     let pressOrigin = null;
+    let swipeStartX = null;
+    let swipeStartY = null;
+    let isSwiping = false;
+    let swipeDir = 0;
+
     const cancelLongPress = () => {
       clearTimeout(pressTimer);
       pressTimer = null;
       pressOrigin = null;
     };
+    const cancelSwipe = () => {
+      swipeStartX = null;
+      swipeStartY = null;
+      isSwiping = false;
+      swipeDir = 0;
+      row.classList.remove("is-swiping");
+      bubble.style.transform = "";
+      hint.style.opacity = "";
+      hint.style.transform = "";
+    };
+
+    const hint = document.createElement("div");
+    hint.className = "message-swipe-hint";
+    hint.textContent = "Répondre";
+
     row.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || event.target.closest("button,a,audio,input,textarea")) return;
+      if (event.button !== 0 || event.target.closest("button,a,audio,img,input,textarea")) return;
       cancelLongPress();
+      cancelSwipe();
       pressOrigin = { x: event.clientX, y: event.clientY, touch: event.pointerType === "touch" };
+      swipeStartX = event.clientX;
+      swipeStartY = event.clientY;
       pressTimer = setTimeout(() => {
         pressTimer = null;
         const origin = pressOrigin;
@@ -3074,22 +3346,79 @@
       }, 430);
     });
     row.addEventListener("pointermove", (event) => {
-      if (!pressOrigin) return;
-      const threshold = pressOrigin.touch ? 18 : 10;
-      if (Math.abs(event.clientX - pressOrigin.x) > threshold || Math.abs(event.clientY - pressOrigin.y) > threshold) {
+      if (!pressOrigin && swipeStartX == null) return;
+      const dx = event.clientX - swipeStartX;
+      const dy = event.clientY - swipeStartY;
+      const threshold = pressOrigin ? (pressOrigin.touch ? 18 : 10) : 18;
+
+      if (!isSwiping && pressOrigin && (Math.abs(dx) > threshold || Math.abs(dy) > threshold)) {
+        cancelLongPress();
+      }
+
+      if (pressOrigin) {
+        if (Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          isSwiping = true;
+          pressOrigin = null;
+          clearTimeout(pressTimer);
+          pressTimer = null;
+          row.classList.add("is-swiping");
+        }
+      }
+
+      if (isSwiping) {
+        swipeDir = dx;
+        const clamped = Math.max(0, Math.min(dx, 120));
+        bubble.style.transform = "translateX(" + clamped + "px)";
+        hint.style.opacity = String(Math.min(clamped / 60, 1));
+        hint.style.transform = "translate(" + (clamped - 22) + "px, -50%)";
+      }
+    });
+    row.addEventListener("pointerup", (event) => {
+      if (isSwiping) {
+        const dx = event.clientX - swipeStartX;
+        if (dx > 70) {
+          const target = message.id;
+          if (pendingReplyTo === target) {
+            clearReplyTo();
+          } else {
+            const sender = message.from === state.id ? "Vous" : (contact?.name || message.from);
+            const preview = message.type === "image"
+              ? "Photo"
+              : message.type === "audio"
+                ? "Note vocale"
+                : message.content.replace(/\n/g, " ").slice(0, 60);
+            setReplyTo(target, sender, preview);
+          }
+          cancelSwipe();
+        } else {
+          bubble.style.transform = "translateX(0px)";
+          hint.style.opacity = "0";
+          requestAnimationFrame(() => cancelSwipe());
+        }
+        return;
+      }
+      cancelLongPress();
+      cancelSwipe();
+    });
+    row.addEventListener("pointerleave", () => {
+      if (isSwiping) {
+        bubble.style.transform = "translateX(0px)";
+        hint.style.opacity = "0";
+        requestAnimationFrame(() => cancelSwipe());
+      } else {
         cancelLongPress();
       }
     });
-    row.addEventListener("pointerup", cancelLongPress);
-    row.addEventListener("pointerleave", cancelLongPress);
-    row.addEventListener("pointercancel", cancelLongPress);
+    row.addEventListener("pointercancel", cancelSwipe);
     row.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       cancelLongPress();
+      cancelSwipe();
       openReactionPicker(message.id, bubble);
     });
 
-    row.append(avatar, content);
+    const swipeHint = hint;
+    row.append(avatar, content, swipeHint);
     return row;
   }
 
@@ -3132,10 +3461,20 @@
   }
 
   function reconcileTempMessageInDom(tempId, savedMessage, contact) {
-    const existing = messageArea.querySelector('[data-message-id="' + tempId + '"]');
-    if (existing) {
+    const tempNode = tempId && tempId !== savedMessage.id
+      ? messageArea.querySelector('[data-message-id="' + tempId + '"]')
+      : null;
+    const savedNodes = Array.from(messageArea.querySelectorAll('[data-message-id="' + savedMessage.id + '"]'));
+    if (savedNodes.length) {
       const updatedNode = createMessageElement(savedMessage, contact);
-      existing.replaceWith(updatedNode);
+      savedNodes[0].replaceWith(updatedNode);
+      for (let i = 1; i < savedNodes.length; i++) savedNodes[i].remove();
+      if (tempNode) tempNode.remove();
+      scheduleMessageActionExpiry(contact);
+      refreshVoicePlaybackUi();
+    } else if (tempNode) {
+      const updatedNode = createMessageElement(savedMessage, contact);
+      tempNode.replaceWith(updatedNode);
       scheduleMessageActionExpiry(contact);
       refreshVoicePlaybackUi();
     }
@@ -3176,6 +3515,7 @@
       to: contact.id,
       type: msg.type,
       content: msg.content,
+      clientId: messageId,
       ...(msg.durationMs ? { durationMs: msg.durationMs } : {}),
       ...(msg.waveform ? { waveform: msg.waveform } : {})
     };
@@ -3184,8 +3524,8 @@
         method: "POST",
         body: JSON.stringify(payload)
       });
-      const index = contact.messages.findIndex((m) => m.id === messageId);
-      if (index >= 0) contact.messages[index] = result.message;
+      upsertSavedMessage(contact, result.message, { tempId: messageId });
+      contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
       persist();
       reconcileTempMessageInDom(messageId, result.message, contact);
       updateContactRow(contact);
@@ -3344,14 +3684,17 @@
 
   function render() {
     myCode.textContent = state.id || "Connexion…";
-    profileName.textContent = state.name || "Mon espace";
+    if (profileName) profileName.textContent = state.name || "Mon espace";
     renderAvatar(myAvatar, state.name, state.avatar);
+    myAvatar.style.background = colorFor(state.id || "moi");
     const needsPassword = Boolean(state.id) && !state.hasPassword;
     openAccountModal.classList.toggle("warning", needsPassword);
     openAccountModal.title = needsPassword ? "Ajouter un mot de passe" : "Ouvrir les paramètres";
     openAccountModal.setAttribute("aria-label", needsPassword ? "Paramètres — ajouter un mot de passe" : "Ouvrir les paramètres");
     openAccountModal.disabled = !ready || !connectionAvailable;
     profileOpenButton.disabled = !ready || !connectionAvailable;
+    if (openAddFriendDialogBtn) openAddFriendDialogBtn.disabled = !ready || !connectionAvailable;
+    if (shareCodeButton) shareCodeButton.disabled = !ready || !state.id;
     if (profileVerified) profileVerified.hidden = !(state.id && state.hasPassword);
     contactInput.disabled = !ready || !connectionAvailable;
     form.querySelector("button[type='submit']").disabled = !ready || !connectionAvailable;
@@ -3417,7 +3760,7 @@
     const contact = state.contacts.find((entry) => entry.id === id);
     if (!contact) return;
     const params = new URLSearchParams({ with: id });
-    const initialSync = !Number.isSafeInteger(contact.syncCursor);
+    const initialSync = !Number.isSafeInteger(contact.syncCursor) || contact.messages.length === 0;
     if (!initialSync) params.set("afterRevision", String(contact.syncCursor));
     const response = await api("/messages?" + params.toString());
     if (!Number.isSafeInteger(response.cursor)) {
@@ -3439,9 +3782,14 @@
             updated = true;
           }
         } else if (index === -1) {
-          contact.messages.push(message);
+          const pendingIndex = findPendingMessageIndex(contact, message);
+          if (pendingIndex >= 0) {
+            contact.messages[pendingIndex] = message;
+          } else {
+            contact.messages.push(message);
+            if (notify && message.from !== state.id) receivedMessage = true;
+          }
           updated = true;
-          if (notify && message.from !== state.id) receivedMessage = true;
         } else if (!messageEquals(contact.messages[index], message)) {
           contact.messages[index] = message;
           updated = true;
@@ -3478,6 +3826,7 @@
       to: contact.id,
       type,
       content,
+      replyTo: options.replyTo || null,
       mediaKey: null,
       durationMs: extra && Number.isFinite(extra.durationMs) ? Math.round(extra.durationMs) : null,
       waveform: extra && Array.isArray(extra.waveform) ? extra.waveform : null,
@@ -3499,19 +3848,21 @@
     }
     updateContactRow(contact);
 
-    const payload = { to: contact.id, type, content, ...(extra && typeof extra === "object" ? extra : {}) };
+    const payload = {
+      to: contact.id,
+      type,
+      content,
+      clientId: tempId,
+      ...(extra && typeof extra === "object" ? extra : {}),
+      ...(options.replyTo ? { reply_to: options.replyTo } : {})
+    };
     try {
       const result = await api("/messages", {
         method: "POST",
         body: JSON.stringify(payload),
         timeoutMs: options.timeoutMs
       });
-      const index = contact.messages.findIndex((m) => m.id === tempId);
-      if (index >= 0) {
-        contact.messages[index] = result.message;
-      } else if (!contact.messages.some((m) => m.id === result.message.id)) {
-        contact.messages.push(result.message);
-      }
+      upsertSavedMessage(contact, result.message, { tempId });
       contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
       persist();
 
@@ -3778,12 +4129,13 @@
   }
 
   function closeProfileNameEditor() {
-    profileNameForm.hidden = true;
-    profileNameRow.hidden = false;
+    if (profileNameForm) profileNameForm.hidden = true;
+    if (profileNameRow) profileNameRow.hidden = false;
   }
 
   async function saveProfileName(event) {
     event.preventDefault();
+    if (!profileNameInput) return;
     const name = profileNameInput.value.trim().replace(/\s+/g, " ");
     if (!name || Array.from(name).length > 24) {
       showToast("Le nom doit contenir de 1 à 24 caractères.");
@@ -3798,7 +4150,7 @@
       });
       state.name = account.name;
       persist();
-      profileName.textContent = state.name;
+      if (profileName) profileName.textContent = state.name;
       renderAvatar(myAvatar, state.name, state.avatar);
       renderProfileDialogIdentity();
       closeProfileNameEditor();
@@ -4335,7 +4687,7 @@
     avatarEditor = null;
     avatarZoom.value = "100";
     profilePhotoInput.value = "";
-    myAvatar.disabled = !ready || !connectionAvailable;
+    profileOpenButton.disabled = !ready || !connectionAvailable;
     profilePhotoInput.disabled = !ready || !connectionAvailable;
     updateProfileDialogAvailability();
   }
@@ -4357,7 +4709,7 @@
   async function saveProfilePhoto() {
     const file = profilePhotoInput.files && profilePhotoInput.files[0];
     if (!file) return;
-    myAvatar.disabled = true;
+    profileOpenButton.disabled = true;
     profilePhotoInput.disabled = true;
     try {
       await openAvatarEditor(file);
@@ -4365,7 +4717,7 @@
       console.error("Impossible d'ouvrir la photo de profil.", error);
       showToast(error.message || "Impossible d'ouvrir cette photo.");
       profilePhotoInput.value = "";
-      myAvatar.disabled = !ready || !connectionAvailable;
+      profileOpenButton.disabled = !ready || !connectionAvailable;
       profilePhotoInput.disabled = !ready || !connectionAvailable;
     }
   }
@@ -5684,6 +6036,34 @@
   document.getElementById("copyId").addEventListener("click", () => {
     copyText(state.id, "La copie n'est pas disponible. Votre code est " + state.id);
   });
+  if (shareCodeButton) {
+    shareCodeButton.addEventListener("click", async () => {
+      if (!state.id) return;
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({
+            title: "Chathouz",
+            text: "Rejoins-moi sur Chathouz avec mon code : " + state.id
+          });
+          return;
+        } catch (error) {
+          if (error && error.name === "AbortError") return;
+        }
+      }
+      copyText(state.id, "La copie n'est pas disponible. Votre code est " + state.id);
+    });
+  }
+  if (openAddFriendDialogBtn) {
+    openAddFriendDialogBtn.addEventListener("click", openAddFriendModal);
+  }
+  if (closeAddFriendDialogBtn && addFriendDialog) {
+    closeAddFriendDialogBtn.addEventListener("click", () => addFriendDialog.close());
+  }
+  if (addFriendDialog) {
+    addFriendDialog.addEventListener("click", (event) => {
+      if (event.target === addFriendDialog) addFriendDialog.close();
+    });
+  }
   copyCreatedId.addEventListener("click", () => {
     copyText(createdAccountId.textContent, "Votre code est " + createdAccountId.textContent);
   });
@@ -5701,15 +6081,17 @@
     event.preventDefault();
     sendFriendRequest(contactInput.value);
   });
-  editProfileName.addEventListener("click", () => {
-    profileNameInput.value = state.name || "";
-    profileNameRow.hidden = true;
-    profileNameForm.hidden = false;
-    profileNameInput.focus();
-    profileNameInput.select();
-  });
-  profileNameForm.addEventListener("submit", saveProfileName);
-  cancelProfileName.addEventListener("click", closeProfileNameEditor);
+  if (editProfileName && profileNameInput && profileNameRow && profileNameForm) {
+    editProfileName.addEventListener("click", () => {
+      profileNameInput.value = state.name || "";
+      profileNameRow.hidden = true;
+      profileNameForm.hidden = false;
+      profileNameInput.focus();
+      profileNameInput.select();
+    });
+    profileNameForm.addEventListener("submit", saveProfileName);
+  }
+  if (cancelProfileName) cancelProfileName.addEventListener("click", closeProfileNameEditor);
   tabRegister.addEventListener("click", () => {
     setAuthView("register");
     onboardingNameInput.focus();
@@ -5884,7 +6266,6 @@
       input.setSelectionRange(start, start);
     });
   });
-  myAvatar.addEventListener("click", () => profilePhotoInput.click());
   profilePhotoInput.addEventListener("change", saveProfilePhoto);
 
   function getAvatarPointerPos(event) {
@@ -5956,9 +6337,11 @@
   avatarDialog.addEventListener("click", (event) => {
     if (event.target === avatarDialog) closeAvatarEditor();
   });
-  profileNameInput.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeProfileNameEditor();
-  });
+  if (profileNameInput) {
+    profileNameInput.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeProfileNameEditor();
+    });
+  }
   contactInput.addEventListener("input", () => {
     const start = contactInput.selectionStart;
     contactInput.value = contactInput.value.toUpperCase();
@@ -6019,7 +6402,8 @@
     messageInput.style.height = "33px";
     if (!isMobileViewport()) messageInput.focus();
     try {
-      await addMessage("text", text);
+      await addMessage("text", text, undefined, { replyTo: pendingReplyTo });
+      clearReplyTo();
     } catch (error) {
       const contact = currentContact();
       if (contact) handleConversationFailure(contact.id, error);
@@ -6235,6 +6619,9 @@
     if (voiceState === "stopping") return;
     if (voiceState === "sending") return;
     startRecording();
+  });
+  voiceCancelButton.addEventListener("click", () => {
+    discardVoiceRecording();
   });
   document.addEventListener("pointerdown", unlockMessageSound);
   document.addEventListener("keydown", unlockMessageSound);

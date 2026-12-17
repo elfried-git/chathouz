@@ -102,11 +102,19 @@ export async function handleMediaRequest(request, env) {
   if (!object) throw new HttpError(404, "Média introuvable.");
 
   const contentType = object.httpMetadata?.contentType || "application/octet-stream";
+  const isAudio = contentType.startsWith("audio/");
+  const downloadRequested = url.searchParams.get("download") === "1";
+  if (isAudio && downloadRequested) {
+    throw new HttpError(403, "Le téléchargement des notes vocales est désactivé.");
+  }
   const size = object.size;
   const range = parseRange(request.headers.get("range"), size);
+  const download = !isAudio && downloadRequested;
+  const keySegments = key.split("/");
+  const fileName = keySegments[keySegments.length - 1] || "fichier";
   const commonHeaders = {
     "Content-Type": contentType,
-    "Content-Disposition": "inline",
+    "Content-Disposition": download ? `attachment; filename="${fileName}"` : "inline",
     "Cache-Control": "private, max-age=3600",
     "Accept-Ranges": "bytes"
   };
