@@ -51,6 +51,13 @@ const shell = document.querySelector(".app-shell");
   const contactList = document.getElementById("contactList");
   const contactCount = document.getElementById("contactCount");
   const myCode = document.getElementById("myCode");
+  const qrCodeIcon = document.getElementById("qrCodeIcon");
+  const qrDialog = document.getElementById("qrDialog");
+  const qrDialogClose = document.getElementById("qrDialogClose");
+  const qrCodeContainer = document.getElementById("qrCodeContainer");
+  const qrCodeText = document.getElementById("qrCodeText");
+  const qrCopyUrl = document.getElementById("qrCopyUrl");
+  const qrDownload = document.getElementById("qrDownload");
   const myAvatar = document.getElementById("myAvatar");
   const profileName = document.getElementById("profileName");
   const profileNameRow = document.getElementById("profileNameRow");
@@ -3691,6 +3698,7 @@ function clearReplyTo() {
     if (profileName) profileName.textContent = state.name || "Mon espace";
     renderAvatar(myAvatar, state.name, state.avatar);
     myAvatar.style.background = colorFor(state.id || "moi");
+    handleInviteParam();
     const needsPassword = Boolean(state.id) && !state.hasPassword;
     openAccountModal.classList.toggle("warning", needsPassword);
     openAccountModal.title = needsPassword ? "Ajouter un mot de passe" : "Ouvrir les paramètres";
@@ -6057,6 +6065,122 @@ function clearReplyTo() {
       copyText(state.id, "La copie n'est pas disponible. Votre code est " + state.id);
     });
   }
+
+  /* --- QR Code --- */
+  let qrCurrentUrl = "";
+  async function generateQrCode() {
+    if (!state.id || !qrCodeContainer || !qrCodeText || typeof QRCode === "undefined") return;
+    qrCurrentUrl = window.location.origin + "/?invite=" + state.id;
+    qrCodeText.textContent = qrCurrentUrl;
+    qrCodeContainer.replaceChildren();
+    try {
+      const dataUrl = await QRCode.toDataURL(qrCurrentUrl, {
+        width: 300,
+        margin: 2,
+        color: { dark: "#000000", light: "#ffffff" }
+      });
+      const img = document.createElement("img");
+      img.src = dataUrl;
+      img.alt = "QR Code Chathouz";
+      img.style.width = "100%";
+      img.style.height = "auto";
+      qrCodeContainer.appendChild(img);
+    } catch (error) {
+      console.error("Impossible de générer le QR Code.", error);
+      qrCodeContainer.textContent = "Impossible de générer le QR Code.";
+    }
+  }
+
+  if (qrCodeIcon) {
+    qrCodeIcon.addEventListener("click", async () => {
+      if (!state.id) return;
+      await generateQrCode();
+      if (qrDialog) qrDialog.showModal();
+    });
+  }
+
+  if (qrDialogClose) {
+    qrDialogClose.addEventListener("click", () => {
+      if (qrDialog) qrDialog.close();
+    });
+  }
+
+  if (qrDialog) {
+    qrDialog.addEventListener("click", (event) => {
+      if (event.target === qrDialog) qrDialog.close();
+    });
+  }
+
+  if (qrCopyUrl) {
+    qrCopyUrl.addEventListener("click", () => {
+      if (!qrCurrentUrl) return;
+      copyText(qrCurrentUrl, "Lien QR Code copié.");
+      if (qrDialog) qrDialog.close();
+    });
+  }
+
+  if (qrDownload) {
+    qrDownload.addEventListener("click", async () => {
+      if (!qrCurrentUrl || !qrCodeContainer) return;
+      try {
+        const dataUrl = await QRCode.toDataURL(qrCurrentUrl, {
+          width: 600,
+          margin: 2,
+          color: { dark: "#000000", light: "#ffffff" }
+        });
+        const link = document.createElement("a");
+        link.download = "chathouz-qr-" + state.id + ".png";
+        link.href = dataUrl;
+        link.click();
+      } catch (error) {
+        console.error("Impossible de télécharger le QR Code.", error);
+        showToast("Impossible de télécharger l’image du QR Code.");
+      }
+    });
+  }
+
+  /* --- Invitation via paramètre d'URL ?invite= --- */
+  async function handleInviteParam() {
+    if (!state.id || !ready) return;
+    const params = new URLSearchParams(window.location.search);
+    const inviteCode = params.get("invite");
+    if (!inviteCode || !/^CH-[A-Z0-9]{6}$/.test(inviteCode)) return;
+    if (inviteCode === state.id) {
+      // Nettoie l'URL pour éviter de renvoyer en boucle
+      const url = new URL(window.location.href);
+      url.searchParams.delete("invite");
+      window.history.replaceState({}, "", url.toString());
+      return;
+    }
+    // Vérifie si déjà ami
+    if (state.contacts.some((contact) => contact.id === inviteCode)) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("invite");
+      window.history.replaceState({}, "", url.toString());
+      showToast("Vous êtes déjà amis avec ce compte.");
+      return;
+    }
+    // Vérifie si une demande existe déjà en attente
+    const existing = state.outgoingRequests?.some((req) => req.userId === inviteCode);
+    if (existing) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("invite");
+      window.history.replaceState({}, "", url.toString());
+      showToast("Une demande d’amitié est déjà envoyée à ce compte.");
+      return;
+    }
+    try {
+      await sendFriendRequest(inviteCode);
+    } catch (error) {
+      console.error("Invitation QR Code impossible.", error);
+    } finally {
+      // Nettoie l'URL après traitement
+      const url = new URL(window.location.href);
+      url.searchParams.delete("invite");
+      window.history.replaceState({}, "", url.toString());
+    }
+  }
+
   if (openAddFriendDialogBtn) {
     openAddFriendDialogBtn.addEventListener("click", openAddFriendModal);
   }
