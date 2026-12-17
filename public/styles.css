@@ -7025,44 +7025,6 @@ body.reaction-picker-open {
   text-align: center;
 }
 
-.qr-dialog-actions {
-  display: flex;
-  gap: 8px;
-  padding: 8px 16px 16px;
-  justify-content: center;
-}
-
-.qr-copy-button,
-.qr-download-button {
-  flex: 1;
-  padding: 8px 14px;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: 8px;
-  border: 0;
-  cursor: pointer;
-  transition: background var(--t) var(--ease);
-}
-
-.qr-copy-button {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-
-.qr-copy-button:hover {
-  background: var(--surface-3);
-}
-
-.qr-download-button {
-  background: var(--signal);
-  color: #151a08;
-}
-
-.qr-download-button:hover {
-  opacity: 0.9;
-}
-
-/* Icône QR dans le code-card */
 .qr-code-icon {
   display: grid;
   place-items: center;
