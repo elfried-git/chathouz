@@ -56,8 +56,8 @@
 
           <div class="code-card" aria-label="Mon identifiant">
             <div class="code-card-main">
-              <span class="code-card-icon qr-code-icon" aria-hidden="true" id="qrCodeIcon">
-                <svg viewBox="0 0 24 24"><rect width="20" height="20" x="2" y="2" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect width="6" height="6" x="4" y="4" fill="currentColor"/><rect width="6" height="6" x="14" y="4" fill="currentColor"/><rect width="6" height="6" x="4" y="14" fill="currentColor"/><rect width="2" height="2" x="10" y="10" fill="currentColor"/></svg>
+              <span class="code-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20"><rect x="3" y="3" width="5.5" height="5.5" rx="1.2"/><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.2"/><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2"/><path d="M12 12h1.5v1.5H12zm3 0h2v2h-2zm-3 3h2v2h-2zm3 2h2v-1.5h-2z"/></svg>
               </span>
               <span class="code-card-label">Mon code :</span>
               <code class="my-code" id="myCode"></code>
@@ -641,18 +641,6 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <dialog class="onboarding-dialog qr-dialog" id="qrDialog" aria-labelledby="qrDialogTitle">
-      <div class="account-dialog-header">
-        <button class="dialog-close" id="qrDialogClose" type="button" aria-label="Fermer">×</button>
-        <h2 id="qrDialogTitle">Mon QR Code</h2>
-        <p class="qr-dialog-subtitle">Scannez ce code avec Chathouz pour m’envoyer une demande d’amitié</p>
-      </div>
-      <div class="qr-dialog-content">
-        <div class="qr-code-container" id="qrCodeContainer"></div>
-        <code class="qr-code-text" id="qrCodeText"></code>
-      </div>
-    </dialog>
-    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
     <script src="app.js?v=20261217-pwa40"></script>
   </body>
 </html>
