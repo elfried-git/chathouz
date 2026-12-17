@@ -2314,6 +2314,7 @@ svg {
 
 .day-label {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 12px;
   align-self: center;
@@ -2339,6 +2340,7 @@ svg {
 
 .message-row {
   display: flex;
+  flex-shrink: 0;
   align-items: flex-end;
   max-width: 100%;
   will-change: transform, opacity;
@@ -2861,7 +2863,7 @@ body.reaction-picker-open {
 
 .message-image {
   display: block;
-  width: 100%;
+  width: auto;
   max-width: min(500px, 100%);
   height: auto;
   max-height: 70vh;
@@ -3236,6 +3238,28 @@ body.reaction-picker-open {
 
 .recording-wave-bar.active {
   background: #e6bf6d;
+}
+
+.recording-cancel {
+  margin-left: auto;
+  padding: 6px 12px;
+  font-size: 12px;
+  background: transparent;
+  border: 1px solid #ffffff33;
+  color: #e06f78;
+  border-radius: var(--r-pill);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.recording-cancel:hover {
+  background: #e06f781a;
+  border-color: #e06f78;
+}
+
+.recording-cancel:focus-visible {
+  outline: 2px solid #e06f78;
+  outline-offset: 2px;
 }
 
 .composer-note {
@@ -6342,11 +6366,11 @@ body.reaction-picker-open {
 /* --- Swipe-to-reply sur les bulles de message --- */
 .message-row {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .message-bubble {
-  display: inline-block;
+  display: block;
   transition: transform 120ms ease-out, opacity 120ms ease-out;
   will-change: transform;
 }
@@ -6363,13 +6387,18 @@ body.reaction-picker-open {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: auto;
+  min-width: 44px;
+  height: 34px;
+  padding: 0 12px;
   opacity: 0;
-  background: rgba(128, 98, 220, 0.9);
-  color: #fff;
-  border-radius: 0 10px 10px 0;
-  font-size: 14px;
+  background: var(--surface-3);
+  border: 1px solid var(--signal-line);
+  color: var(--signal);
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
   pointer-events: none;
   transition: opacity 100ms ease, transform 120ms ease-out;
 }
@@ -6381,12 +6410,15 @@ body.reaction-picker-open {
 /* Barre de reply au-dessus du compositeur */
 .reply-bar {
   display: none;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
-  background: #f2f2f7;
-  border-bottom: 1px solid #d1d1d6;
-  margin-bottom: 6px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  margin: 0 clamp(20px, 2.4vw, 32px) 6px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--signal);
+  border-radius: 14px;
   animation: slideDown 160ms ease-out;
 }
 
@@ -6403,39 +6435,42 @@ body.reaction-picker-open {
 }
 
 .reply-bar-label {
-  font-size: 11px;
-  color: #666;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--signal);
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.08em;
 }
 
 .reply-bar-preview {
   font-size: 13px;
-  color: #111;
+  color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.3;
+  line-height: 1.35;
   max-width: 100%;
 }
 
 .reply-bar-cancel {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
   border-radius: 14px;
-  background: #e5e5ea;
-  border: none;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
   cursor: pointer;
-  color: #333;
-  font-size: 16px;
+  color: var(--ink-2);
+  font-size: 14px;
   line-height: 1;
 }
 
 .reply-bar-cancel:hover {
-  background: #d1d1d6;
+  background: var(--surface-3);
+  color: var(--ink);
 }
 
 @keyframes slideDown {
@@ -6445,23 +6480,34 @@ body.reaction-picker-open {
 
 /* Aperçu du message cité dans une bulle envoyée */
 .message-replied-to {
-  margin-bottom: 4px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: rgba(128, 98, 220, 0.08);
-  border-left: 3px solid #8062dc;
-  font-size: 11px;
-  color: #666;
+  margin-bottom: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: #ffffff0d;
+  border-left: 3px solid var(--signal);
+  font-size: 11.5px;
+  color: var(--ink-2);
 }
 
 .message-replied-to .replied-sender {
   font-weight: 700;
-  color: #8062dc;
+  color: var(--signal);
   display: block;
   margin-bottom: 1px;
 }
 
+.outgoing .message-replied-to {
+  background: #151a0814;
+  border-left-color: #3f5414;
+  color: #2b3810;
+}
+
+.outgoing .message-replied-to .replied-sender {
+  color: #1f3106;
+}
+
 .message-replied-to .replied-text {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -6470,9 +6516,13 @@ body.reaction-picker-open {
 
 @media (max-width: 560px) {
   .message-swipe-hint {
-    width: 40px;
-    height: 40px;
-    font-size: 12px;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .reply-bar {
+    margin: 0 10px 6px;
   }
 }
 

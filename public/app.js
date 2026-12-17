@@ -314,6 +314,7 @@ function clearReplyTo() {
   const recordingLabel = document.getElementById("recordingLabel");
   const recordingTime = document.getElementById("recordingTime");
   const recordingWave = document.getElementById("recordingWave");
+  const voiceCancelButton = document.getElementById("voiceCancelButton");
   let messageAudioContext = null;
 
   function formatRecordingTime(ms) {
@@ -397,6 +398,9 @@ function clearReplyTo() {
       ensureRecordingWaveBars(RECORDING_WAVE_BARS);
       updateRecordingUi();
       recordingUiTimer = setInterval(updateRecordingUi, 120);
+      if (voiceCancelButton) voiceCancelButton.hidden = false;
+    } else {
+      if (voiceCancelButton) voiceCancelButton.hidden = true;
     }
   }
 
@@ -410,6 +414,7 @@ function clearReplyTo() {
     resetRecordingWave();
     if (recordingTime) recordingTime.textContent = "0:00 / 0:20";
     if (recordingLabel) recordingLabel.textContent = "Enregistrement";
+    if (voiceCancelButton) voiceCancelButton.hidden = true;
   }
   let messageExpiryTimer = null;
   let pendingFriendRemoval = null;
@@ -3057,7 +3062,13 @@ function clearReplyTo() {
     if (message.replyTo) {
       const cited = findMessageById(contact, message.replyTo);
       const citedSender = cited ? (cited.from === state.id ? "Vous" : (contact?.name || cited.from)) : "Contact";
-      const citedText = cited ? cited.content.replace(/\n/g, " ").slice(0, 70) : "";
+      const citedText = !cited
+        ? "Message cité"
+        : cited.type === "image"
+          ? "Photo"
+          : cited.type === "audio"
+            ? "Note vocale"
+            : cited.content.replace(/\n/g, " ").slice(0, 70);
       const replyPreview = document.createElement("div");
       replyPreview.className = "message-replied-to";
       const senderSpan = document.createElement("span");
@@ -3067,7 +3078,7 @@ function clearReplyTo() {
       textSpan.className = "replied-text";
       textSpan.textContent = citedText;
       replyPreview.append(senderSpan, textSpan);
-      bubble.append(replyPreview);
+      bubble.prepend(replyPreview);
     }
 
     const meta = document.createElement("div");
@@ -3195,7 +3206,8 @@ function clearReplyTo() {
       swipeDir = 0;
       row.classList.remove("is-swiping");
       bubble.style.transform = "";
-      hint.style.opacity = "0";
+      hint.style.opacity = "";
+      hint.style.transform = "";
     };
 
     const hint = document.createElement("div");
@@ -3243,7 +3255,7 @@ function clearReplyTo() {
         const clamped = Math.max(0, Math.min(dx, 120));
         bubble.style.transform = "translateX(" + clamped + "px)";
         hint.style.opacity = String(Math.min(clamped / 60, 1));
-        hint.style.transform = "translateX(" + (clamped - 22) + "px)";
+        hint.style.transform = "translate(" + (clamped - 22) + "px, -50%)";
       }
     });
     row.addEventListener("pointerup", (event) => {
@@ -3255,7 +3267,11 @@ function clearReplyTo() {
             clearReplyTo();
           } else {
             const sender = message.from === state.id ? "Vous" : (contact?.name || message.from);
-            const preview = message.content.replace(/\n/g, " ").slice(0, 60);
+            const preview = message.type === "image"
+              ? "Photo"
+              : message.type === "audio"
+                ? "Note vocale"
+                : message.content.replace(/\n/g, " ").slice(0, 60);
             setReplyTo(target, sender, preview);
           }
           cancelSwipe();
@@ -6435,6 +6451,9 @@ function clearReplyTo() {
     if (voiceState === "stopping") return;
     if (voiceState === "sending") return;
     startRecording();
+  });
+  voiceCancelButton.addEventListener("click", () => {
+    discardVoiceRecording();
   });
   document.addEventListener("pointerdown", unlockMessageSound);
   document.addEventListener("keydown", unlockMessageSound);
