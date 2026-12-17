@@ -132,7 +132,7 @@ export async function handleMessagesRoute(request, env, ctx, url) {
     }
     const message = publicMessage(env, stored);
     const unread = await getUnreadTotal(env.DB, body.to).catch(() => 0);
-    publishEvent(env, ctx, [senderId, body.to], {
+    const publishPromise = publishEvent(env, ctx, [senderId, body.to], {
       type: "message:new",
       message,
       revision: Number(stored.revision)
@@ -147,6 +147,7 @@ export async function handleMessagesRoute(request, env, ctx, url) {
         silent: target.dnd === 1
       }
     });
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(publishPromise);
     return json({ message }, 201);
   }
 

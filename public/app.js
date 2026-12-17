@@ -1615,6 +1615,10 @@ function clearReplyTo() {
     updateContactRow(contact);
     if (!welcomeScreen || !welcomeScreen.hidden) renderHome();
 
+    if (message.revision && Number.isFinite(Number(message.revision))) {
+      contact.syncCursor = Math.max(Number(contact.syncCursor || 0), Number(message.revision));
+    }
+
     if (state.selectedId === contact.id) {
       if (isNew) {
         appendOrUpdateSingleMessage(contact, message, true);
@@ -3611,7 +3615,7 @@ function clearReplyTo() {
     const contact = state.contacts.find((entry) => entry.id === id);
     if (!contact) return;
     const params = new URLSearchParams({ with: id });
-    const initialSync = !Number.isSafeInteger(contact.syncCursor);
+    const initialSync = !Number.isSafeInteger(contact.syncCursor) || contact.messages.length === 0;
     if (!initialSync) params.set("afterRevision", String(contact.syncCursor));
     const response = await api("/messages?" + params.toString());
     if (!Number.isSafeInteger(response.cursor)) {
