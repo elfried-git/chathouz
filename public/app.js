@@ -56,8 +56,6 @@ const shell = document.querySelector(".app-shell");
   const qrDialogClose = document.getElementById("qrDialogClose");
   const qrCodeContainer = document.getElementById("qrCodeContainer");
   const qrCodeText = document.getElementById("qrCodeText");
-  const qrCopyUrl = document.getElementById("qrCopyUrl");
-  const qrDownload = document.getElementById("qrDownload");
   const myAvatar = document.getElementById("myAvatar");
   const profileName = document.getElementById("profileName");
   const profileNameRow = document.getElementById("profileNameRow");
@@ -6108,34 +6106,6 @@ function clearReplyTo() {
   if (qrDialog) {
     qrDialog.addEventListener("click", (event) => {
       if (event.target === qrDialog) qrDialog.close();
-    });
-  }
-
-  if (qrCopyUrl) {
-    qrCopyUrl.addEventListener("click", () => {
-      if (!qrCurrentUrl) return;
-      copyText(qrCurrentUrl, "Lien QR Code copié.");
-      if (qrDialog) qrDialog.close();
-    });
-  }
-
-  if (qrDownload) {
-    qrDownload.addEventListener("click", async () => {
-      if (!qrCurrentUrl || !qrCodeContainer) return;
-      try {
-        const dataUrl = await QRCode.toDataURL(qrCurrentUrl, {
-          width: 600,
-          margin: 2,
-          color: { dark: "#000000", light: "#ffffff" }
-        });
-        const link = document.createElement("a");
-        link.download = "chathouz-qr-" + state.id + ".png";
-        link.href = dataUrl;
-        link.click();
-      } catch (error) {
-        console.error("Impossible de télécharger le QR Code.", error);
-        showToast("Impossible de télécharger l’image du QR Code.");
-      }
     });
   }
 
