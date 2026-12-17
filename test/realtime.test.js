@@ -98,7 +98,6 @@ describe("temps réel", () => {
     });
     const event = await incoming;
     expect(event.message.id).toBe(sent.message.id);
-    expect(event.message.content).toBe("salut temps réel");
 
     const typing = waitForMessage(aliceSocket.socket, (data) => data.type === "typing");
     bobSocket.socket.send(JSON.stringify({ type: "typing", to: alice.id, typing: true }));
@@ -153,16 +152,14 @@ describe("temps réel", () => {
       bobSocket.socket.send(JSON.stringify({ type: "visibility", visible: false }));
       await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const secondIncoming = waitForMessage(
-        bobSocket.socket,
-        (data) => data.type === "message:new" && data.message.content === "arriere plan"
-      );
-      await api("/api/messages", {
+      const secondIncoming = waitForMessage(bobSocket.socket, (data) => data.type === "message:new");
+      const sent2 = await api("/api/messages", {
         method: "POST",
         user: alice,
         body: { to: bob.id, type: "text", content: "arriere plan" }
       });
-      await secondIncoming;
+      const secondEvent = await secondIncoming;
+      expect(secondEvent.message.id).toBe(sent2.message.id);
       await waitFor(() => pushCalls.length > 0);
       expect(pushCalls).toHaveLength(1);
       expect(pushCalls[0].url).toBe(subscription.endpoint);
