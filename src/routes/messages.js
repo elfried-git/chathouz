@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { authenticate } from "../auth.js";
+import { encryptFor, importPublicKey } from "../crypto.js";
 import {
-  encryptFor,
   getCursor,
   getUnreadTotal,
   getUserPublicKey,
-  importPublicKey,
   isBlockedEitherWay,
   isFriend,
   normalizeReactions,
