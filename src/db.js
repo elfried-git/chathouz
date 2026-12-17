@@ -112,6 +112,7 @@ export function publicMessage(env, row) {
     createdAt: row.created_at,
     revision: Number(row.revision)
   };
+  if (row.reply_to) message.replyTo = row.reply_to;
   if (row.updated_at) message.updatedAt = row.updated_at;
   if (row.read_at) message.readAt = row.read_at;
   if (Number.isFinite(row.duration_ms) && row.duration_ms > 0) message.durationMs = row.duration_ms;

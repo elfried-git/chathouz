@@ -48,8 +48,8 @@ async function insertMessage(env, row) {
   await env.DB.batch([
     env.DB.prepare("UPDATE meta SET value = value + 1 WHERE key = 'message_revision'"),
     env.DB.prepare(
-      "INSERT INTO messages (id, from_user, to_user, type, content, media_key, duration_ms, waveform, reactions, created_at, updated_at, deleted_at, read_at, revision) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, (SELECT value FROM meta WHERE key = 'message_revision'))"
+      "INSERT INTO messages (id, from_user, to_user, type, content, media_key, duration_ms, waveform, reactions, reply_to, created_at, updated_at, deleted_at, read_at, revision) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, (SELECT value FROM meta WHERE key = 'message_revision'))"
     ).bind(
       row.id,
       row.from_user,
@@ -60,6 +60,7 @@ async function insertMessage(env, row) {
       row.duration_ms,
       row.waveform,
       row.reactions,
+      row.reply_to,
       row.created_at
     )
   ]);
@@ -112,6 +113,7 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       duration_ms: null,
       waveform: null,
       reactions: null,
+      reply_to: body.reply_to || null,
       created_at: nowIso()
     };
     if (body.type === "audio") {

@@ -6739,7 +6739,6 @@ body.reaction-picker-open {
 /* --- Swipe-to-reply sur les bulles de message --- */
 .message-row {
   position: relative;
-  overflow: visible;
 }
 
 .message-bubble {
