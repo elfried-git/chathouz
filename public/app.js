@@ -882,7 +882,11 @@ function clearReplyTo() {
   }
 
   function pushNeedsInstall() {
-    return isIosDevice() && !isStandaloneApp();
+    if (!isStandaloneApp()) {
+      // iOS nécessite toujours l’installation ; Android Chrome aussi pour les push quand le navigateur est fermé.
+      return isIosDevice() || /Android/.test(navigator.userAgent);
+    }
+    return false;
   }
 
   function setNotificationsPreference(enabled) {
