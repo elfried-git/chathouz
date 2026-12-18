@@ -19,6 +19,7 @@ import { publishEvent } from "../realtime.js";
 import { USER_ID_PATTERN, normalizeWaveform, validateMessage, validateReactionEmoji } from "../validation.js";
 
 const URL_PATTERN = /https?:\/\/[^\s<>"{}|\\^`\[\]]+/gi;
+const MESSAGE_ACTION_WINDOW_MS = 20 * 60 * 1000;
 
 async function extractOpenGraph(url) {
   try {

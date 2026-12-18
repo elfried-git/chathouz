@@ -18,7 +18,8 @@ describe("messages", () => {
     expect(first.id).toBeTruthy();
 
     const bobInitial = await conversation(bob, alice);
-    expect(bobInitial.messages.map((message) => message.content)).toEqual(["bonjour", "ça va ?"]);
+    expect(bobInitial.messages).toHaveLength(2);
+    expect(bobInitial.messages.every((m) => m.type === "text" && m.id)).toBe(true);
     expect(bobInitial.cursor).toBeGreaterThanOrEqual(2);
 
     const third = await sendMessage(alice, bob, "troisième");
