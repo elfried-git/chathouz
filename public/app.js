@@ -244,11 +244,6 @@ function clearReplyTo() {
   const photoInput = document.getElementById("photoInput");
   const fileInput = document.getElementById("fileInput");
   const fileButton = document.getElementById("fileButton");
-  const galleryButton = document.getElementById("galleryButton");
-  const galleryDialog = document.getElementById("galleryDialog");
-  const galleryClose = document.getElementById("galleryClose");
-  const galleryGrid = document.getElementById("galleryGrid");
-  const galleryCount = document.getElementById("galleryCount");
   const emojiPicker = document.getElementById("emojiPicker");
   const reactionPicker = document.getElementById("reactionPicker");
   const reactionPickerCard = document.getElementById("reactionPickerCard");
@@ -6812,19 +6807,6 @@ function clearReplyTo() {
       fileInput.value = "";
     }
   });
-  galleryButton.addEventListener("click", () => {
-    const contact = currentContact();
-    if (!contact) return;
-    openGallery(contact);
-  });
-  galleryClose.addEventListener("click", () => {
-    if (galleryDialog) galleryDialog.close();
-  });
-  if (galleryDialog) {
-    galleryDialog.addEventListener("click", (event) => {
-      if (event.target === galleryDialog) galleryDialog.close();
-    });
-  }
   function buildEmojiPicker() {
     emojiPicker.replaceChildren();
     emojiPicker.classList.add("emoji-picker-panel");

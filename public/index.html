@@ -187,9 +187,6 @@
               </span>
             </button>
             <div class="contact-header-actions">
-              <button class="chat-menu-button" id="galleryButton" type="button" aria-label="Voir la galerie des médias" title="Galerie des médias">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3z"/><path d="M5 5h4v4H5zM15 5h4v4h-4zM5 15h4v4H5zM15 15h4v4h-4z"/></svg>
-              </button>
               <div class="chat-menu-wrap">
                 <button class="chat-menu-button" id="chatMenuButton" type="button" aria-label="Options du contact" aria-haspopup="menu" aria-expanded="false">⋮</button>
                 <div class="chat-menu" id="chatMenu" role="menu" hidden>
@@ -215,9 +212,6 @@
               <button class="tool-button" id="emojiButton" type="button" title="Choisir un emoji" aria-label="Choisir un emoji">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/></svg>
               </button>
-              <button class="tool-button voice-button" id="voiceButton" type="button" title="Enregistrer une note vocale" aria-label="Enregistrer une note vocale">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg>
-              </button>
               <button class="tool-button" id="fileButton" type="button" title="Envoyer un fichier" aria-label="Envoyer un fichier">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 12 16 12 16 4"/></svg>
               </button>
@@ -226,10 +220,15 @@
               </button>
             </div>
             <label class="sr-only" for="messageInput">Votre message</label>
-            <textarea id="messageInput" rows="1" maxlength="2000" placeholder="Votre message…" required></textarea>
-            <button class="send-button" type="submit" aria-label="Envoyer le message" title="Envoyer">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/><path d="M9.7 13.3 14 9"/></svg>
-            </button>
+            <div class="composer-input">
+              <textarea id="messageInput" rows="1" maxlength="2000" placeholder="Votre message…" required></textarea>
+              <button class="tool-button voice-button" id="voiceButton" type="button" title="Enregistrer une note vocale" aria-label="Enregistrer une note vocale">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg>
+              </button>
+              <button class="send-button" type="submit" aria-label="Envoyer le message" title="Envoyer">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/><path d="M9.7 13.3 14 9"/></svg>
+              </button>
+            </div>
           </form>
           <div class="recording-status" id="recordingStatus" hidden aria-live="polite">
             <span class="recording-dot" aria-hidden="true"></span>
