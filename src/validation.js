@@ -134,7 +134,7 @@ export function validateMessage(type, content) {
     throw new HttpError(413, "Le fichier ne doit pas dépasser 7 Mo.");
   }
   const mimeType = match[1].toLowerCase();
-  const subtype = match[1].toLowerCase();
+  const subtype = match[type === "file" ? 2 : 1].toLowerCase();
 
   if (type === "image") {
     return { kind: "image", contentType: "image/" + subtype, extension: IMAGE_EXTENSIONS[subtype] || "jpg", buffer };
