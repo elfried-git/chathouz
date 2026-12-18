@@ -177,7 +177,9 @@
 
         <div class="conversation" id="conversation" hidden>
           <header class="chat-header">
-            <button class="back-button" id="backButton" type="button" aria-label="Retour aux contacts">←</button>
+            <button class="back-button" id="backButton" type="button" aria-label="Retour aux contacts">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m20 11-6-6-6 6 6 6 1.4-1.4L13.1 12l4.3-4.3z"/></svg>
+            </button>
             <button class="chat-profile-button" id="chatProfileButton" type="button" aria-label="Voir le profil du contact">
               <span class="contact-avatar" id="chatAvatar"></span>
               <span class="chat-person">
@@ -187,8 +189,16 @@
               </span>
             </button>
             <div class="contact-header-actions">
+              <button class="tool-button" id="chatCallButton" type="button" title="Appel audio" aria-label="Appel audio">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.62 10.79c1.44-2.83 3.76-5.14 6.59-6.59a2.127 2.127 0 0 1 3 0L18 9.11l-3-3-1.11 1.11-1.61 1.61a4.254 4.254 0 0 0 0 6l1.61 1.61 1.11 1.11-3 3-1.11-1.11-1.61-1.61a2.127 2.127 0 0 1 0-3z"/></svg>
+              </button>
+              <button class="tool-button" id="chatVideoButton" type="button" title="Appel vidéo" aria-label="Appel vidéo">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14l5-5zM12 10l-5 5 5 5V5z"/></svg>
+              </button>
               <div class="chat-menu-wrap">
-                <button class="chat-menu-button" id="chatMenuButton" type="button" aria-label="Options du contact" aria-haspopup="menu" aria-expanded="false">⋮</button>
+                <button class="chat-menu-button" id="chatMenuButton" type="button" aria-label="Options du contact" aria-haspopup="menu" aria-expanded="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                </button>
                 <div class="chat-menu" id="chatMenu" role="menu" hidden>
                   <button class="chat-menu-item" id="viewContactProfileButton" type="button" role="menuitem">Voir le profil</button>
                   <button class="chat-menu-item" id="reportContactButton" type="button" role="menuitem">Signaler</button>
@@ -216,10 +226,6 @@
                   <button class="attach-menu-item" id="attachFile" type="button">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 12 16 12 16 4"/></svg>
                     Fichier
-                  </button>
-                  <button class="attach-menu-item" id="attachLocation" type="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8 2 4 5 4 9c0 5 8 13 8 13s8-8 8-13c0-4-4-7-8-7z"/><circle cx="12" cy="9" r="2"/></svg>
-                    Position
                   </button>
                 </div>
                 <input id="photoInput" type="file" accept="image/*" hidden>
