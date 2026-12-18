@@ -3339,8 +3339,11 @@ function clearReplyTo() {
         else downloadMedia(message.content);
       });
     } else if (message.type === "location") {
-      bubble.textContent = "Position partagée";
       bubble.classList.add("location-bubble");
+      const text = document.createElement("span");
+      text.className = "message-text";
+      text.textContent = "Position partagée";
+      bubble.append(text);
     } else {
       if (editingMessageId === message.id && outgoing) {
         const editForm = document.createElement("form");
@@ -3381,6 +3384,19 @@ function clearReplyTo() {
         text.className = "message-text";
         text.textContent = message.content;
         bubble.append(text);
+
+        // Bouton traduire sous la bulle (design NeoLuxe)
+        if (message.type === "text") {
+          const translateBtn = document.createElement("button");
+          translateBtn.type = "button";
+          translateBtn.className = "message-translate-btn";
+          translateBtn.setAttribute("aria-label", "Traduire ce message");
+          translateBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5.27h4.93l1.75 1.75C7.31 8.81 8.5 10 10 10c1.61 0 3.09-.79 4.08-2H15c-.55 2.27-2.52 4-4.92 4-2.31 0-4.32-1.39-5.19-3.5H2v-2h3.12c.41-.89.67-1.89.67-3 0-1.1-.26-2.11-.67-3H2v-2zM21 21.73h-4.93l-1.75-1.75c1.05 1.36 2.24 2.18 3.69 2.18 1.61 0 3.09-.79 4.08-2H21c.55-2.27 2.52-4 4.92-4 2.31 0 4.32 1.39 5.19 3.5H22v2h-3.12c-.41.89-.67 1.89-.67 3 0 1.1.26 2.11.67 3H22v2zM14.17 12.8c-.21-.47-.33-1-.33-1.58 0-.58.12-1.11.33-1.58h1.92c.21.47.33 1 .33 1.58 0 .58-.12 1.11-.33 1.58z"/></svg>';
+          translateBtn.addEventListener("click", () => {
+            openAssistantDialog({ task: "translate", text: message.content, origin: "message" });
+          });
+          bubble.append(translateBtn);
+        }
       }
     }
 
@@ -3452,7 +3468,15 @@ function clearReplyTo() {
     if (outgoing) {
       const receipt = document.createElement("span");
       receipt.className = "message-receipt" + (message.readAt ? " read" : "") + (message.pending ? " pending" : "") + (message.failed ? " failed" : "");
-      receipt.textContent = message.failed ? "Échec" : message.pending ? "Envoi…" : (message.readAt ? "Vu" : "Envoyé");
+      if (message.readAt) {
+        receipt.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg> Vu';
+      } else if (message.pending) {
+        receipt.textContent = "Envoi…";
+      } else if (message.failed) {
+        receipt.textContent = "Échec";
+      } else {
+        receipt.textContent = "Envoyé";
+      }
       meta.append(receipt);
       if (message.failed) {
         const retry = document.createElement("button");
@@ -3501,18 +3525,6 @@ function clearReplyTo() {
       openReactionPicker(message.id, bubble);
     });
     actions.append(reactBtn);
-
-    if (message.type === "text") {
-      const translate = document.createElement("button");
-      translate.type = "button";
-      translate.className = "message-action";
-      translate.textContent = "Traduire";
-      translate.setAttribute("aria-label", "Traduire ce message");
-      translate.addEventListener("click", () => {
-        openAssistantDialog({ task: "translate", text: message.content, origin: "message" });
-      });
-      actions.append(translate);
-    }
 
     if (message.type === "image") {
       const download = document.createElement("button");
