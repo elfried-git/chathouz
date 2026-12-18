@@ -3468,7 +3468,7 @@ body.reaction-picker-open {
 }
 
 .composer > .composer-tools {
-  order: 1;
+  order: 2;
   flex-shrink: 0;
 }
 
@@ -3476,12 +3476,12 @@ body.reaction-picker-open {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
 .composer-input textarea {
-  order: 2;
+  order: 1;
   flex: 1 1 120px;
   min-width: 0;
   min-height: 34px;
@@ -3501,7 +3501,7 @@ body.reaction-picker-open {
 }
 
 .composer-input .voice-button {
-  order: 3;
+  order: 2;
   display: grid;
   width: 36px;
   height: 36px;
@@ -3527,7 +3527,7 @@ body.reaction-picker-open {
 }
 
 .composer-input .send-button {
-  order: 4;
+  order: 3;
   flex-shrink: 0;
 }
 
@@ -5246,7 +5246,7 @@ body.reaction-picker-open {
     height: 20px;
   }
 
-  .composer textarea {
+  .composer-input textarea {
     min-height: 40px;
     padding: 9px 4px;
     font-size: 16px;
@@ -5436,7 +5436,7 @@ body.reaction-picker-open {
     font-size: 16px;
   }
 
-  .composer textarea {
+  .composer-input textarea {
     font-size: 16.5px;
   }
 
@@ -6060,7 +6060,7 @@ body.reaction-picker-open {
     inset 0 1px 0 #ffffff14;
 }
 
-.composer textarea {
+.composer-input textarea {
   padding: 9px 4px;
   font-size: 14.5px;
   line-height: 1.55;
@@ -6188,7 +6188,7 @@ body.reaction-picker-open {
     border-radius: 20px;
   }
 
-  .composer textarea {
+  .composer-input textarea {
     font-size: 16px;
   }
 
