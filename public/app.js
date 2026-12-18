@@ -3361,13 +3361,6 @@ function clearReplyTo() {
       const addr = message.locationAddress;
       const isTracking = message.locationTracking === true;
 
-      const mapWrap = document.createElement("div");
-      mapWrap.className = "location-map-wrap";
-      const miniMap = document.createElement("div");
-      miniMap.className = "location-mini-map";
-      miniMap.id = "loc-map-" + message.id;
-      mapWrap.append(miniMap);
-
       const info = document.createElement("div");
       info.className = "location-info";
       const title = document.createElement("div");
@@ -3389,17 +3382,12 @@ function clearReplyTo() {
       });
 
       info.append(title, coords, addrEl, trackBtn);
-      bubble.append(mapWrap, info);
+      bubble.append(info);
       bubble.style.cursor = "pointer";
       bubble.addEventListener("click", (event) => {
         if (event.target.closest(".location-track-btn")) return;
         openLocationTracking(message);
       });
-
-      // Initialiser la mini carte après un délai pour que le DOM soit prêt
-      setTimeout(() => {
-        initMiniMap("loc-map-" + message.id, lat, lng);
-      }, 100);
     } else {
       if (editingMessageId === message.id && outgoing) {
         const editForm = document.createElement("form");
