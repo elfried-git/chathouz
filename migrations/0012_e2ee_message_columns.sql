@@ -1,0 +1,4 @@
+ALTER TABLE messages ADD COLUMN iv TEXT;
+ALTER TABLE messages ADD COLUMN ephemeral_public_key TEXT;
+ALTER TABLE messages ADD COLUMN ciphertext TEXT;
+ALTER TABLE messages ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0;
