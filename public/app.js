@@ -243,7 +243,10 @@ function clearReplyTo() {
 }
   const photoInput = document.getElementById("photoInput");
   const fileInput = document.getElementById("fileInput");
-  const fileButton = document.getElementById("fileButton");
+  const attachButton = document.getElementById("attachButton");
+  const attachMenu = document.getElementById("attachMenu");
+  const attachPhoto = document.getElementById("attachPhoto");
+  const attachFile = document.getElementById("attachFile");
   const emojiPicker = document.getElementById("emojiPicker");
   const reactionPicker = document.getElementById("reactionPicker");
   const reactionPickerCard = document.getElementById("reactionPickerCard");
@@ -6756,7 +6759,28 @@ function clearReplyTo() {
     messageInput.style.height = "33px";
     messageInput.style.height = Math.min(messageInput.scrollHeight, 110) + "px";
   });
-  document.getElementById("photoButton").addEventListener("click", () => photoInput.click());
+  attachButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = attachMenu.hidden;
+    attachMenu.hidden = !open;
+    attachButton.setAttribute("aria-expanded", String(!open));
+  });
+  attachPhoto.addEventListener("click", () => {
+    attachMenu.hidden = true;
+    attachButton.setAttribute("aria-expanded", "false");
+    photoInput.click();
+  });
+  attachFile.addEventListener("click", () => {
+    attachMenu.hidden = true;
+    attachButton.setAttribute("aria-expanded", "false");
+    fileInput.click();
+  });
+  document.addEventListener("click", (event) => {
+    if (!attachButton.contains(event.target) && !attachMenu.contains(event.target)) {
+      attachMenu.hidden = true;
+      attachButton.setAttribute("aria-expanded", "false");
+    }
+  });
   photoInput.addEventListener("change", async () => {
     const file = photoInput.files && photoInput.files[0];
     if (!file) return;
@@ -6778,7 +6802,6 @@ function clearReplyTo() {
       photoInput.value = "";
     }
   });
-  fileButton.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
