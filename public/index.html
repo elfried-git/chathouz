@@ -217,11 +217,7 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 12 16 12 16 4"/></svg>
                     Fichier
                   </button>
-                  <button class="attach-menu-item" id="attachLocation" type="button">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8 2 4 5 4 9c0 5 8 13 8 13s8-8 8-13c0-4-4-7-8-7z"/><circle cx="12" cy="9" r="2"/></svg>
-                    Position
-                  </button>
-                </div>
+                  </div>
                 <input id="photoInput" type="file" accept="image/*" hidden>
                 <input id="fileInput" type="file" hidden>
               </div>
@@ -668,24 +664,7 @@
       <div class="gallery-grid" id="galleryGrid"></div>
     </dialog>
 
-    <dialog class="onboarding-dialog location-dialog" id="locationDialog" aria-labelledby="locationTitle">
-      <div class="account-dialog-header">
-        <button class="dialog-close" id="locationDialogClose" type="button" aria-label="Fermer">×</button>
-        <h2 id="locationTitle">Position en temps réel</h2>
-        <p id="locationStatus"></p>
-      </div>
-      <div class="location-map-container">
-        <div id="locationMap" style="height: 100%; width: 100%;"></div>
-      </div>
-      <div class="location-actions">
-        <button class="location-action-btn" id="locationStopTracking" type="button" hidden>Arrêter le suivi</button>
-        <button class="location-action-btn location-action-btn-primary" id="locationCloseBtn" type="button">Fermer</button>
-      </div>
-    </dialog>
-
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
     <script src="app.js?v=20261217-pwa40"></script>
   </body>
 </html>
