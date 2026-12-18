@@ -66,6 +66,7 @@ function pushPreview(message) {
   if (message.type === "audio") return "Note vocale";
   if (message.type === "image") return "Photo";
   if (message.type === "file") return "Fichier";
+  if (message.type === "location") return "Position partagée";
   return String(message.content || "").replace(/\s+/g, " ").trim().slice(0, 120) || "Nouveau message";
 }
 
@@ -77,8 +78,8 @@ async function insertMessage(env, row) {
   await env.DB.batch([
     env.DB.prepare("UPDATE meta SET value = value + 1 WHERE key = 'message_revision'"),
     env.DB.prepare(
-      "INSERT INTO messages (id, from_user, to_user, type, content, media_key, duration_ms, waveform, reactions, reply_to, og_title, og_description, og_image, og_url, file_name, created_at, updated_at, deleted_at, read_at, revision) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, (SELECT value FROM meta WHERE key = 'message_revision'))"
+      "INSERT INTO messages (id, from_user, to_user, type, content, media_key, duration_ms, waveform, reactions, reply_to, og_title, og_description, og_image, og_url, file_name, latitude, longitude, location_accuracy, location_address, location_tracking, created_at, updated_at, deleted_at, read_at, revision) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, (SELECT value FROM meta WHERE key = 'message_revision'))"
     ).bind(
       row.id,
       row.from_user,
@@ -95,6 +96,11 @@ async function insertMessage(env, row) {
       row.og_image,
       row.og_url,
       row.file_name,
+      row.latitude,
+      row.longitude,
+      row.location_accuracy,
+      row.location_address,
+      row.location_tracking,
       row.created_at
     )
   ]);
@@ -135,6 +141,17 @@ export async function handleMessagesRoute(request, env, ctx, url) {
     if (media.kind !== "text" && media.kind !== "location") {
       mediaKey = "messages/" + id + "." + media.extension;
       await putMedia(env, mediaKey, media.buffer, media.contentType);
+    }
+
+    let locationData = null;
+    if (body.type === "location") {
+      locationData = {
+        latitude: media.latitude,
+        longitude: media.longitude,
+        accuracy: media.accuracy,
+        address: media.address,
+        tracking: media.tracking
+      };
     }
 
     let ogTitle = null, ogDescription = null, ogImage = null, ogUrl = null;
@@ -180,6 +197,11 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       og_image: ogImage,
       og_url: ogUrl,
       file_name: body.fileName || null,
+      latitude: locationData ? locationData.latitude : null,
+      longitude: locationData ? locationData.longitude : null,
+      location_accuracy: locationData ? locationData.accuracy : null,
+      location_address: locationData ? locationData.address : null,
+      location_tracking: locationData && locationData.tracking ? 1 : 0,
       created_at: nowIso(),
       iv: encryptedMeta ? encryptedMeta.iv : null,
       ephemeral_public_key: encryptedMeta ? encryptedMeta.ephemeral_public_key : null,

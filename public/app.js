@@ -329,6 +329,17 @@ function clearReplyTo() {
   let voiceState = "idle";
   let voiceStartToken = 0;
 
+  /* --- Suivi de position en temps réel --- */
+  let locationMap = null;
+  let locationMarker = null;
+  let locationCircle = null;
+  let locationWatchId = null;
+  let locationTrackingActive = false;
+  let locationTrackedUserId = null;
+  let locationTrackedMarker = null;
+  let locationTrackedCircle = null;
+  let locationTrackingInterval = null;
+
   /* --- Chiffrement pair à pair (E2EE) --- */
   const E2EE_STORAGE_KEY = "chathouz-e2ee-key-v1";
   let myPrivateKey = null;
@@ -1728,6 +1739,9 @@ function clearReplyTo() {
 
     if (data.type === "message:new") {
       await applyRealtimeMessage(data.message, data.clientId);
+      if (data.message.type === "location" && data.message.locationTracking === true) {
+        handleLocationUpdate(data.message);
+      }
     } else if (data.type === "message:updated") {
       await applyRealtimeMessageUpdate(data.message);
     } else if (data.type === "message:deleted") {
@@ -3339,6 +3353,53 @@ function clearReplyTo() {
         if (isImage) openImageLightbox(message.content);
         else downloadMedia(message.content);
       });
+    } else if (message.type === "location") {
+      bubble.classList.add("location-bubble");
+      const lat = message.latitude;
+      const lng = message.longitude;
+      const acc = message.locationAccuracy;
+      const addr = message.locationAddress;
+      const isTracking = message.locationTracking === true;
+
+      const mapWrap = document.createElement("div");
+      mapWrap.className = "location-map-wrap";
+      const miniMap = document.createElement("div");
+      miniMap.className = "location-mini-map";
+      miniMap.id = "loc-map-" + message.id;
+      mapWrap.append(miniMap);
+
+      const info = document.createElement("div");
+      info.className = "location-info";
+      const title = document.createElement("div");
+      title.className = "location-title";
+      title.textContent = isTracking ? "Position en direct" : "Position partagée";
+      const coords = document.createElement("div");
+      coords.className = "location-coords";
+      coords.textContent = lat.toFixed(5) + ", " + lng.toFixed(5) + (acc ? " (±" + Math.round(acc) + " m)" : "");
+      const addrEl = document.createElement("div");
+      addrEl.className = "location-address";
+      addrEl.textContent = addr || "Adresse inconnue";
+      const trackBtn = document.createElement("button");
+      trackBtn.type = "button";
+      trackBtn.className = "location-track-btn";
+      trackBtn.textContent = isTracking ? "Suivre en direct" : "Suivre en direct";
+      trackBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openLocationTracking(message);
+      });
+
+      info.append(title, coords, addrEl, trackBtn);
+      bubble.append(mapWrap, info);
+      bubble.style.cursor = "pointer";
+      bubble.addEventListener("click", (event) => {
+        if (event.target.closest(".location-track-btn")) return;
+        openLocationTracking(message);
+      });
+
+      // Initialiser la mini carte après un délai pour que le DOM soit prêt
+      setTimeout(() => {
+        initMiniMap("loc-map-" + message.id, lat, lng);
+      }, 100);
     } else {
       if (editingMessageId === message.id && outgoing) {
         const editForm = document.createElement("form");
@@ -6810,7 +6871,7 @@ function clearReplyTo() {
       const payload = {
         to: contact.id,
         type: "location",
-        content: JSON.stringify({ lat: latitude, lon: longitude, accuracy, updatedAt: new Date().toISOString() }),
+        content: JSON.stringify({ latitude, longitude, accuracy, tracking: false }),
         clientId: "temp-" + Date.now()
       };
       const result = await api("/messages", { method: "POST", body: JSON.stringify(payload) });
@@ -6827,6 +6888,154 @@ function clearReplyTo() {
       console.error(error);
     }
   });
+
+  /* --- Carte et suivi de position --- */
+  function initMiniMap(elementId, lat, lng) {
+    const el = document.getElementById(elementId);
+    if (!el || locationMap) return;
+    try {
+      locationMap = L.map(elementId, { zoomControl: false, attributionControl: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false }).setView([lat, lng], 15);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        detectRetina: true
+      }).addTo(locationMap);
+      L.marker([lat, lng]).addTo(locationMap);
+      locationMap.invalidateSize();
+    } catch (error) {
+      console.warn("Mini carte impossible.", error);
+    }
+  }
+
+  function openLocationTracking(message) {
+    const dialog = document.getElementById("locationDialog");
+    const statusEl = document.getElementById("locationStatus");
+    const mapEl = document.getElementById("locationMap");
+    const stopBtn = document.getElementById("locationStopTracking");
+    const closeBtn = document.getElementById("locationCloseBtn");
+
+    if (!dialog || !mapEl) return;
+
+    locationTrackedUserId = message.from;
+    statusEl.textContent = "Suivi de " + (message.from === state.id ? "votre position" : "la position du contact");
+    dialog.showModal();
+
+    if (locationMap) {
+      locationMap.remove();
+      locationMap = null;
+    }
+    locationMarker = null;
+    locationCircle = null;
+    locationTrackedMarker = null;
+    locationTrackedCircle = null;
+
+    try {
+      locationMap = L.map("locationMap", { zoomControl: true, attributionControl: false }).setView([message.latitude, message.longitude], 15);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        detectRetina: true
+      }).addTo(locationMap);
+      locationMarker = L.marker([message.latitude, message.longitude], { title: "Position" }).addTo(locationMap);
+      if (message.locationAccuracy) {
+        locationCircle = L.circle([message.latitude, message.longitude], { radius: message.locationAccuracy, color: "#3498db", fillColor: "#3498db", fillOpacity: 0.2 }).addTo(locationMap);
+      }
+      locationMap.invalidateSize();
+    } catch (error) {
+      console.warn("Carte de suivi impossible.", error);
+      statusEl.textContent = "Carte indisponible.";
+    }
+
+    // Démarrer le suivi temps réel si c'est votre propre position
+    if (message.from === state.id && !locationTrackingActive) {
+      startLocationTracking();
+      stopBtn.hidden = false;
+    } else {
+      stopBtn.hidden = true;
+    }
+
+    closeBtn.onclick = () => {
+      stopLocationTracking();
+      dialog.close();
+    };
+    document.getElementById("locationDialogClose").onclick = () => {
+      stopLocationTracking();
+      dialog.close();
+    };
+    dialog.onclick = (event) => {
+      if (event.target === dialog) {
+        stopLocationTracking();
+        dialog.close();
+      }
+    };
+  }
+
+  function startLocationTracking() {
+    if (locationTrackingActive) return;
+    locationTrackingActive = true;
+    locationWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        if (locationMap && locationMarker) {
+          locationMarker.setLatLng([latitude, longitude]);
+          locationMap.setView([latitude, longitude], 16, { animate: true, duration: 1 });
+          if (locationCircle) {
+            locationMap.removeLayer(locationCircle);
+          }
+          locationCircle = L.circle([latitude, longitude], { radius: accuracy, color: "#3498db", fillColor: "#3498db", fillOpacity: 0.2 }).addTo(locationMap);
+        }
+        // Envoyer la position mise à jour via WebSocket
+        const contact = currentContact();
+        if (contact) {
+          api("/messages", {
+            method: "POST",
+            body: JSON.stringify({
+              to: contact.id,
+              type: "location",
+              content: JSON.stringify({ latitude, longitude, accuracy, tracking: true }),
+              clientId: "temp-track-" + Date.now()
+            })
+          }).catch(() => {});
+        }
+      },
+      (error) => {
+        console.warn("Suivi position impossible.", error);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+    );
+    locationTrackingInterval = setInterval(() => {
+      // Heartbeat pour maintenir le suivi actif
+    }, 30000);
+  }
+
+  function stopLocationTracking() {
+    if (locationWatchId) {
+      navigator.geolocation.clearWatch(locationWatchId);
+      locationWatchId = null;
+    }
+    if (locationTrackingInterval) {
+      clearInterval(locationTrackingInterval);
+      locationTrackingInterval = null;
+    }
+    locationTrackingActive = false;
+  }
+
+  /* --- Réception de position en temps réel via WebSocket --- */
+  function handleLocationUpdate(message) {
+    if (!message || message.type !== "location" || !message.latitude || !message.longitude) return;
+    if (message.from !== locationTrackedUserId && !locationTrackingActive) return;
+
+    if (locationMap && locationTrackedMarker) {
+      locationTrackedMarker.setLatLng([message.latitude, message.longitude]);
+      locationMap.setView([message.latitude, message.longitude], 16, { animate: true, duration: 1 });
+      if (locationTrackedCircle) {
+        locationMap.removeLayer(locationTrackedCircle);
+      }
+      if (message.locationAccuracy) {
+        locationTrackedCircle = L.circle([message.latitude, message.longitude], { radius: message.locationAccuracy, color: "#e74c3c", fillColor: "#e74c3c", fillOpacity: 0.2 }).addTo(locationMap);
+      }
+      locationMap.invalidateSize();
+    }
+  }
+
 
   document.addEventListener("click", (event) => {
     if (!attachButton.contains(event.target) && !attachMenu.contains(event.target)) {

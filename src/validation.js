@@ -89,6 +89,38 @@ export function validateMessage(type, content) {
     if (content.length > 2000) throw new HttpError(400, "Le message dépasse 2 000 caractères.");
     return { kind: "text" };
   }
+  if (type === "location") {
+    let location;
+    try {
+      location = JSON.parse(content);
+    } catch {
+      throw new HttpError(400, "Position invalide.");
+    }
+    if (!location || typeof location.latitude !== "number" || typeof location.longitude !== "number") {
+      throw new HttpError(400, "Position invalide : coordonnées requises.");
+    }
+    if (location.latitude < -90 || location.latitude > 90 || location.longitude < -180 || location.longitude > 180) {
+      throw new HttpError(400, "Coordonnées hors limites.");
+    }
+    return {
+      kind: "location",
+      contentType: "application/json",
+      extension: "json",
+      buffer: Buffer.from(content),
+      latitude: location.latitude,
+      longitude: location.longitude,
+      accuracy: location.accuracy || null,
+      address: location.address || null,
+      tracking: location.tracking || false
+    };
+  }
+  if (!["image", "audio", "file"].includes(type)) {
+    throw new HttpError(400, "Type de message non pris en charge.");
+  }
+  if (type === "text") {
+    if (content.length > 2000) throw new HttpError(400, "Le message dépasse 2 000 caractères.");
+    return { kind: "text" };
+  }
   if (!["image", "audio", "file", "location"].includes(type)) {
     throw new HttpError(400, "Type de message non pris en charge.");
   }

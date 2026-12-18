@@ -131,6 +131,11 @@ export function publicMessage(env, row) {
   if (row.og_image) message.ogImage = row.og_image;
   if (row.og_url) message.ogUrl = row.og_url;
   if (row.file_name) message.fileName = row.file_name;
+  if (row.latitude !== null && row.latitude !== undefined) message.latitude = Number(row.latitude);
+  if (row.longitude !== null && row.longitude !== undefined) message.longitude = Number(row.longitude);
+  if (row.location_accuracy !== null && row.location_accuracy !== undefined) message.locationAccuracy = Number(row.location_accuracy);
+  if (row.location_address) message.locationAddress = row.location_address;
+  if (row.location_tracking === 1) message.locationTracking = true;
   return message;
 }
 
