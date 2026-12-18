@@ -2428,6 +2428,11 @@ function clearReplyTo() {
     });
     window.addEventListener("resize", () => {
       if (!reactionPicker.hidden) positionReactionPicker(reactionPickerAnchor);
+      const contact = currentContact();
+      if (contact) {
+        if (isMobileViewport()) shell.classList.add("mobile-chat");
+        else shell.classList.remove("mobile-chat");
+      }
     });
   }
 
@@ -4018,7 +4023,8 @@ function clearReplyTo() {
       renderedContactId = null;
       return;
     }
-    shell.classList.add("mobile-chat");
+    if (isMobileViewport()) shell.classList.add("mobile-chat");
+    else shell.classList.remove("mobile-chat");
     chatName.textContent = contact.name;
     chatId.textContent = contact.id;
     renderAvatar(chatAvatar, contact.name, contact.avatar);
