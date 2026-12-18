@@ -59,8 +59,9 @@ export function validateReactionEmoji(value) {
 export const MAX_ATTACHMENT_BYTES = 7 * 1024 * 1024;
 
 const DATA_URI_PATTERNS = {
-  image: /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/i,
-  audio: /^data:audio\/(webm|ogg|mp4|mpeg|wav|x-m4a)(?:;codecs=[a-z0-9.,_-]+)?;base64,([A-Za-z0-9+/]+={0,2})$/i
+  image: /^data:image\/(jpeg|png|gif|webp|bmp);base64,([A-Za-z0-9+/]+={0,2})$/i,
+  audio: /^data:audio\/(webm|ogg|mp4|mpeg|wav|x-m4a)(?:;codecs=[a-z0-9.,_-]+)?;base64,([A-Za-z0-9+/]+={0,2})$/i,
+  file: /^data:(.+)\/(.+);base64,([A-Za-z0-9+/]+={0,2})$/i
 };
 
 const AUDIO_EXTENSIONS = {
@@ -72,6 +73,14 @@ const AUDIO_EXTENSIONS = {
   "x-m4a": "m4a"
 };
 
+const IMAGE_EXTENSIONS = {
+  jpeg: "jpg",
+  png: "png",
+  gif: "gif",
+  webp: "webp",
+  bmp: "bmp"
+};
+
 export function validateMessage(type, content) {
   if (typeof content !== "string" || content.length === 0) {
     throw new HttpError(400, "Le message est vide ou invalide.");
@@ -80,25 +89,35 @@ export function validateMessage(type, content) {
     if (content.length > 2000) throw new HttpError(400, "Le message dépasse 2 000 caractères.");
     return { kind: "text" };
   }
-  if (type !== "image" && type !== "audio") {
+  if (!["image", "audio", "file"].includes(type)) {
     throw new HttpError(400, "Type de message non pris en charge.");
   }
   const match = DATA_URI_PATTERNS[type].exec(content);
-  if (!match) throw new HttpError(400, "Fichier image ou audio invalide.");
-  const payload = type === "image" ? match[1] : match[2];
-  const buffer = Buffer.from(payload, "base64");
+  if (!match) throw new HttpError(400, "Fichier invalide.");
+  const buffer = Buffer.from(match[type === "file" ? 3 : type === "image" ? 2 : 2], "base64");
   if (!buffer.length || buffer.byteLength > MAX_ATTACHMENT_BYTES) {
     throw new HttpError(413, "Le fichier ne doit pas dépasser 7 Mo.");
   }
+  const mimeType = match[1].toLowerCase();
+  const subtype = match[2].toLowerCase();
+
   if (type === "image") {
-    return { kind: "image", contentType: "image/jpeg", extension: "jpg", buffer };
+    return { kind: "image", contentType: "image/" + subtype, extension: IMAGE_EXTENSIONS[subtype] || "jpg", buffer };
   }
-  const subtype = match[1].toLowerCase();
+  if (type === "audio") {
+    return {
+      kind: "audio",
+      contentType: "audio/" + subtype,
+      extension: AUDIO_EXTENSIONS[subtype] || "bin",
+      buffer
+    };
+  }
   return {
-    kind: "audio",
-    contentType: "audio/" + subtype,
-    extension: AUDIO_EXTENSIONS[subtype] || "bin",
-    buffer
+    kind: "file",
+    contentType: mimeType + "/" + subtype,
+    extension: subtype === "octet-stream" ? "bin" : subtype,
+    buffer,
+    originalName: null
   };
 }
 

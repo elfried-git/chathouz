@@ -242,6 +242,13 @@ function clearReplyTo() {
   replyBar.classList.remove("visible");
 }
   const photoInput = document.getElementById("photoInput");
+  const fileInput = document.getElementById("fileInput");
+  const fileButton = document.getElementById("fileButton");
+  const galleryButton = document.getElementById("galleryButton");
+  const galleryDialog = document.getElementById("galleryDialog");
+  const galleryClose = document.getElementById("galleryClose");
+  const galleryGrid = document.getElementById("galleryGrid");
+  const galleryCount = document.getElementById("galleryCount");
   const emojiPicker = document.getElementById("emojiPicker");
   const reactionPicker = document.getElementById("reactionPicker");
   const reactionPickerCard = document.getElementById("reactionPickerCard");
@@ -460,6 +467,31 @@ function clearReplyTo() {
     const minutes = Math.floor(totalSeconds / 60);
     const seconds = String(totalSeconds % 60).padStart(2, "0");
     return minutes + ":" + seconds;
+  }
+
+  function getFileIcon(mimeType) {
+    const main = mimeType.split("/")[0] || "";
+    const sub = mimeType.split("/")[1] || "";
+    if (main === "image") return "🖼️";
+    if (main === "audio") return "🎵";
+    if (main === "video") return "🎬";
+    if (main === "application") {
+      if (sub.includes("pdf")) return "📄";
+      if (sub.includes("zip") || sub.includes("compressed")) return "📦";
+      if (sub.includes("word") || sub.includes("document")) return "📝";
+      if (sub.includes("excel") || sub.includes("sheet")) return "📊";
+      if (sub.includes("powerpoint") || sub.includes("presentation")) return "📊";
+      return "📎";
+    }
+    if (main === "text") return "📝";
+    return "📎";
+  }
+
+  function formatFileSize(bytes) {
+    if (!bytes || bytes === 0) return "0 o";
+    const sizes = ["o", "Ko", "Mo", "Go"];
+    const i = Math.floor(Math.log(bytes) / Math.log(1024));
+    return Math.round(bytes / Math.pow(1024, i)) + " " + sizes[i];
   }
 
   function sampleVoiceInput(session) {
@@ -3264,6 +3296,45 @@ function clearReplyTo() {
 
       player.append(play, wave, duration, speed);
       bubble.append(label, player);
+    } else if (message.type === "file") {
+      bubble.classList.add("file-bubble");
+      const fileName = message.fileName || "Fichier";
+      const mimeType = message.mimeType || "application/octet-stream";
+      const isImage = mimeType.startsWith("image/");
+      const wrapper = document.createElement("div");
+      wrapper.className = "file-wrapper";
+      const icon = document.createElement("div");
+      icon.className = "file-icon";
+      icon.textContent = getFileIcon(mimeType);
+      const info = document.createElement("div");
+      info.className = "file-info";
+      const name = document.createElement("div");
+      name.className = "file-name";
+      name.textContent = fileName;
+      const type = document.createElement("div");
+      type.className = "file-type";
+      type.textContent = mimeType.split("/")[0] + " · " + formatFileSize(message.content.length);
+      const actions = document.createElement("div");
+      actions.className = "file-actions";
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "file-open";
+      openBtn.textContent = isImage ? "Ouvrir" : "Télécharger";
+      openBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (isImage) openImageLightbox(message.content);
+        else downloadMedia(message.content);
+      });
+      actions.append(openBtn);
+      info.append(name, type, actions);
+      wrapper.append(icon, info);
+      bubble.append(wrapper);
+      bubble.style.cursor = "pointer";
+      bubble.addEventListener("click", (event) => {
+        if (event.target.closest(".file-actions")) return;
+        if (isImage) openImageLightbox(message.content);
+        else downloadMedia(message.content);
+      });
     } else {
       if (editingMessageId === message.id && outgoing) {
         const editForm = document.createElement("form");
@@ -3327,6 +3398,40 @@ function clearReplyTo() {
       textSpan.textContent = citedText;
       replyPreview.append(senderSpan, textSpan);
       bubble.prepend(replyPreview);
+    }
+
+    if (message.ogTitle) {
+      const ogCard = document.createElement("div");
+      ogCard.className = "og-card";
+      if (message.ogImage) {
+        const ogImg = document.createElement("img");
+        ogImg.className = "og-image";
+        ogImg.src = message.ogImage;
+        ogImg.alt = "";
+        ogImg.loading = "lazy";
+        ogCard.append(ogImg);
+      }
+      const ogBody = document.createElement("div");
+      ogBody.className = "og-body";
+      const ogTitle = document.createElement("div");
+      ogTitle.className = "og-title";
+      ogTitle.textContent = message.ogTitle;
+      const ogDesc = document.createElement("div");
+      ogDesc.className = "og-description";
+      ogDesc.textContent = message.ogDescription || "";
+      const ogLink = document.createElement("a");
+      ogLink.className = "og-link";
+      ogLink.href = message.ogUrl || message.content;
+      ogLink.target = "_blank";
+      ogLink.rel = "noopener noreferrer";
+      ogLink.textContent = message.ogUrl || message.content;
+      ogBody.append(ogTitle, ogDesc, ogLink);
+      ogCard.append(ogBody);
+      ogCard.addEventListener("click", (event) => {
+        event.stopPropagation();
+        window.open(message.ogUrl || message.content, "_blank");
+      });
+      bubble.append(ogCard);
     }
 
     const meta = document.createElement("div");
@@ -3735,6 +3840,66 @@ function clearReplyTo() {
     refreshVoicePlaybackUi();
   }
 
+  function openGallery(contact) {
+    if (!galleryDialog || !galleryGrid || !galleryCount) return;
+    const media = (contact.messages || []).filter((m) => m.type === "image" || m.type === "file" || m.type === "audio");
+    galleryCount.textContent = media.length + " élément" + (media.length > 1 ? "s" : "");
+    galleryGrid.replaceChildren();
+    if (!media.length) {
+      const empty = document.createElement("div");
+      empty.className = "gallery-empty";
+      empty.textContent = "Aucun média partagé pour le moment.";
+      galleryGrid.append(empty);
+    } else {
+      for (const message of media) {
+        const item = document.createElement("div");
+        item.className = "gallery-item";
+        const isImage = message.type === "image";
+        if (isImage) {
+          const img = document.createElement("img");
+          img.className = "gallery-image";
+          img.src = message.content;
+          img.alt = message.fileName || "Photo";
+          img.loading = "lazy";
+          img.addEventListener("click", (event) => {
+            event.stopPropagation();
+            openImageLightbox(message.content);
+            galleryDialog.close();
+          });
+          item.append(img);
+        } else {
+          const icon = document.createElement("div");
+          icon.className = "gallery-file-icon";
+          icon.textContent = getFileIcon(message.mimeType || "application/octet-stream");
+          const name = document.createElement("div");
+          name.className = "gallery-file-name";
+          name.textContent = message.fileName || "Fichier";
+          const type = document.createElement("div");
+          type.className = "gallery-file-type";
+          type.textContent = (message.mimeType || "application/octet-stream").split("/")[0];
+          const openBtn = document.createElement("button");
+          openBtn.type = "button";
+          openBtn.className = "gallery-open";
+          openBtn.textContent = "Ouvrir";
+          openBtn.addEventListener("click", (event) => {
+            event.stopPropagation();
+            if (isImage) openImageLightbox(message.content);
+            else downloadMedia(message.content);
+            galleryDialog.close();
+          });
+          item.append(icon, name, type, openBtn);
+          item.addEventListener("click", (event) => {
+            if (event.target === openBtn) return;
+            downloadMedia(message.content);
+            galleryDialog.close();
+          });
+        }
+        galleryGrid.append(item);
+      }
+    }
+    galleryDialog.showModal();
+  }
+
   function beginMessageEdit(messageId) {
     const contact = currentContact();
     const message = contact && contact.messages.find((entry) => entry.id === messageId);
@@ -3975,6 +4140,8 @@ function clearReplyTo() {
       mediaKey: null,
       durationMs: extra && Number.isFinite(extra.durationMs) ? Math.round(extra.durationMs) : null,
       waveform: extra && Array.isArray(extra.waveform) ? extra.waveform : null,
+      fileName: extra && extra.fileName ? extra.fileName : null,
+      mimeType: extra && extra.mimeType ? extra.mimeType : null,
       reactions: {},
       createdAt: new Date().toISOString(),
       updatedAt: null,
@@ -5768,6 +5935,15 @@ function clearReplyTo() {
     return canvas.toDataURL("image/jpeg", 0.75);
   }
 
+  async function fileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Impossible de lire le fichier."));
+      reader.readAsDataURL(file);
+    });
+  }
+
   function encodeVoiceNote(chunks, sourceSampleRate) {
     const inputLength = chunks.reduce((length, chunk) => length + chunk.length, 0);
     if (!inputLength) return null;
@@ -6607,6 +6783,48 @@ function clearReplyTo() {
       photoInput.value = "";
     }
   });
+  fileButton.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      showToast("Le fichier ne doit pas dépasser 7 Mo.");
+      fileInput.value = "";
+      return;
+    }
+    let dataUrl;
+    try {
+      dataUrl = await fileToDataUrl(file);
+    } catch (error) {
+      showToast("Impossible de préparer ce fichier.");
+      fileInput.value = "";
+      return;
+    }
+    const mimeType = file.type || "application/octet-stream";
+    const subtype = mimeType.split("/")[1] || "bin";
+    try {
+      await addMessage("file", dataUrl, undefined, { fileName: file.name, mimeType });
+    } catch (error) {
+      const contact = currentContact();
+      if (contact) handleConversationFailure(contact.id, error);
+      else handleServerFailure(error, "Impossible d'envoyer ce fichier.");
+    } finally {
+      fileInput.value = "";
+    }
+  });
+  galleryButton.addEventListener("click", () => {
+    const contact = currentContact();
+    if (!contact) return;
+    openGallery(contact);
+  });
+  galleryClose.addEventListener("click", () => {
+    if (galleryDialog) galleryDialog.close();
+  });
+  if (galleryDialog) {
+    galleryDialog.addEventListener("click", (event) => {
+      if (event.target === galleryDialog) galleryDialog.close();
+    });
+  }
   function buildEmojiPicker() {
     emojiPicker.replaceChildren();
     emojiPicker.classList.add("emoji-picker-panel");

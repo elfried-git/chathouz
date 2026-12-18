@@ -18,7 +18,32 @@ import { markConversationRead, readEvent } from "../message-service.js";
 import { publishEvent } from "../realtime.js";
 import { USER_ID_PATTERN, normalizeWaveform, validateMessage, validateReactionEmoji } from "../validation.js";
 
-const MESSAGE_ACTION_WINDOW_MS = 20 * 60 * 1000;
+const URL_PATTERN = /https?:\/\/[^\s<>"{}|\\^`\[\]]+/gi;
+
+async function extractOpenGraph(url) {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(url, {
+      headers: { "Accept": "text/html", "User-Agent": "Chathouz/1.0" },
+      signal: controller.signal
+    });
+    clearTimeout(timeout);
+    if (!res.ok || !res.headers.get("content-type")?.includes("text/html")) return null;
+    const html = await res.text();
+    const get = (name) => {
+      const m = new RegExp('<meta[^>]+' + name + '[^>]+content="([^"]*)"', "i").exec(html);
+      return m ? m[1] : null;
+    };
+    const title = get('property="og:title"') || get('name="og:title"') || null;
+    const description = get('property="og:description"') || get('name="og:description"') || null;
+    const image = get('property="og:image"') || get('name="og:image"') || null;
+    if (!title && !description && !image) return null;
+    return { title, description, image, url };
+  } catch {
+    return null;
+  }
+}
 
 function assertMessageActionAllowed(message, now = Date.now()) {
   const createdAt = Date.parse(message.created_at);
@@ -39,6 +64,7 @@ function parseReactions(value) {
 function pushPreview(message) {
   if (message.type === "audio") return "Note vocale";
   if (message.type === "image") return "Photo";
+  if (message.type === "file") return "Fichier";
   return String(message.content || "").replace(/\s+/g, " ").trim().slice(0, 120) || "Nouveau message";
 }
 
@@ -50,8 +76,8 @@ async function insertMessage(env, row) {
   await env.DB.batch([
     env.DB.prepare("UPDATE meta SET value = value + 1 WHERE key = 'message_revision'"),
     env.DB.prepare(
-      "INSERT INTO messages (id, from_user, to_user, type, content, media_key, duration_ms, waveform, reactions, reply_to, created_at, updated_at, deleted_at, read_at, revision) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, (SELECT value FROM meta WHERE key = 'message_revision'))"
+      "INSERT INTO messages (id, from_user, to_user, type, content, media_key, duration_ms, waveform, reactions, reply_to, og_title, og_description, og_image, og_url, file_name, created_at, updated_at, deleted_at, read_at, revision) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, (SELECT value FROM meta WHERE key = 'message_revision'))"
     ).bind(
       row.id,
       row.from_user,
@@ -63,6 +89,11 @@ async function insertMessage(env, row) {
       row.waveform,
       row.reactions,
       row.reply_to,
+      row.og_title,
+      row.og_description,
+      row.og_image,
+      row.og_url,
+      row.file_name,
       row.created_at
     )
   ]);
@@ -105,6 +136,20 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       await putMedia(env, mediaKey, media.buffer, media.contentType);
     }
 
+    let ogTitle = null, ogDescription = null, ogImage = null, ogUrl = null;
+    if (body.type === "text") {
+      const match = URL_PATTERN.exec(body.content);
+      if (match) {
+        const og = await extractOpenGraph(match[0]);
+        if (og) {
+          ogTitle = og.title;
+          ogDescription = og.description;
+          ogImage = og.image;
+          ogUrl = og.url;
+        }
+      }
+    }
+
     const recipientPublicKey = await getUserPublicKey(env.DB, body.to);
     let encryptedContent = null;
     let encryptedMeta = null;
@@ -129,6 +174,11 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       waveform: null,
       reactions: null,
       reply_to: body.reply_to || null,
+      og_title: ogTitle,
+      og_description: ogDescription,
+      og_image: ogImage,
+      og_url: ogUrl,
+      file_name: body.fileName || null,
       created_at: nowIso(),
       iv: encryptedMeta ? encryptedMeta.iv : null,
       ephemeral_public_key: encryptedMeta ? encryptedMeta.ephemeral_public_key : null,
