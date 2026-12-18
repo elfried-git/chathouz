@@ -101,13 +101,14 @@ export function normalizeReactions(reactions) {
 }
 
 export function publicMessage(env, row) {
+  const isMedia = ["image", "audio", "file"].includes(row.type);
   const message = {
     id: row.id,
     from: row.from_user,
     to: row.to_user,
     type: row.type,
-    content: row.type === "image" || row.type === "audio"
-      ? (row.media_key ? signMediaUrl(env, row.media_key) : row.content)
+    content: isMedia && row.media_key
+      ? signMediaUrl(env, row.media_key)
       : row.content,
     createdAt: row.created_at,
     revision: Number(row.revision)
@@ -125,6 +126,11 @@ export function publicMessage(env, row) {
   if (row.ephemeral_public_key) message.ephemeralPublicKey = row.ephemeral_public_key;
   if (row.ciphertext) message.ciphertext = row.ciphertext;
   if (row.encrypted === 1) message.encrypted = true;
+  if (row.og_title) message.ogTitle = row.og_title;
+  if (row.og_description) message.ogDescription = row.og_description;
+  if (row.og_image) message.ogImage = row.og_image;
+  if (row.og_url) message.ogUrl = row.og_url;
+  if (row.file_name) message.fileName = row.file_name;
   return message;
 }
 
