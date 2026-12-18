@@ -3410,6 +3410,83 @@ body.reaction-picker-open {
   height: 34px;
 }
 
+.composer-attach {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  position: relative;
+  height: 34px;
+}
+
+.attach-button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  padding: 0;
+  color: var(--muted-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  transition: color var(--t) var(--ease), background var(--t) var(--ease);
+}
+
+.attach-button:hover {
+  color: var(--signal);
+  background: var(--signal-dim);
+}
+
+.attach-menu {
+  position: absolute;
+  bottom: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-dropdown);
+}
+
+.attach-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 150px;
+  padding: 8px 10px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: var(--fs-ui);
+  cursor: pointer;
+  text-align: left;
+}
+
+.attach-menu-item svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+.attach-menu-item:hover {
+  background: var(--surface-2);
+  color: var(--signal);
+}
+
+.attach-menu-item svg {
+  stroke-width: 1.6;
+}
+
 .tool-button {
   display: grid;
   width: 36px;
@@ -3432,7 +3509,8 @@ body.reaction-picker-open {
   transform: scale(0.92);
 }
 
-.tool-button svg {
+.tool-button svg,
+.attach-button svg {
   width: 22px;
   height: 22px;
   fill: none;
@@ -3440,6 +3518,35 @@ body.reaction-picker-open {
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Style unifié pour toutes les icônes du compositeur */
+.tool-button,
+.attach-button {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+}
+
+.tool-button:hover,
+.attach-button:hover {
+  border-color: var(--signal-line);
+}
+
+/* Le bouton + se distingue légèrement */
+.attach-button {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.attach-button svg {
+  stroke-width: 2;
+}
+
+.attach-button:hover {
+  background: var(--signal-dim);
+  color: var(--signal);
+  border-color: var(--signal);
 }
 
 .tool-button.recording {
@@ -3468,15 +3575,14 @@ body.reaction-picker-open {
 }
 
 .composer > .composer-tools {
-  order: 2;
   flex-shrink: 0;
 }
 
 .composer-input {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
-  flex: 0 1 auto;
+  gap: 6px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -3484,16 +3590,21 @@ body.reaction-picker-open {
   order: 1;
   flex: 1 1 120px;
   min-width: 0;
-  min-height: 34px;
+  min-height: 36px;
   max-height: 110px;
-  padding: 8px 4px;
+  padding: 8px 10px;
   resize: none;
   color: var(--ink);
-  background: transparent;
-  border: 0;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
   outline: 0;
   font-size: var(--fs-ui);
   line-height: 1.5;
+}
+
+.composer-input textarea:focus {
+  border-color: var(--signal-line);
 }
 
 .composer-input textarea::placeholder {
@@ -3503,14 +3614,14 @@ body.reaction-picker-open {
 .composer-input .voice-button {
   order: 2;
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   place-items: center;
   padding: 0;
   color: var(--muted-2);
   background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-pill);
   flex-shrink: 0;
   transition: color var(--t) var(--ease), background var(--t) var(--ease), border-color var(--t) var(--ease);
 }
@@ -3524,41 +3635,38 @@ body.reaction-picker-open {
 .composer-input .voice-button.preparing,
 .composer-input .voice-button.sending {
   border-color: transparent;
+  background: var(--signal-dim);
+  color: #fff;
 }
 
 .composer-input .send-button {
   order: 3;
   flex-shrink: 0;
-}
-
-.send-button {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
   place-items: center;
-  padding: 0;
-  color: var(--signal-ink);
+  color: #fff;
   background: var(--signal);
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: 50%;
   transition: background var(--t) var(--ease), transform var(--t) var(--ease);
 }
 
-.send-button:hover {
+.composer-input .send-button:hover {
   background: var(--signal-hover);
+  transform: scale(1.05);
 }
 
-.send-button:active {
-  transform: scale(0.92);
+.composer-input .send-button:active {
+  transform: scale(0.95);
 }
 
-.send-button svg {
-  width: 18px;
-  height: 18px;
+.composer-input .send-button svg {
+  width: 20px;
+  height: 20px;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
+  stroke: #fff;
+  stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }

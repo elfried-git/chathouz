@@ -89,8 +89,11 @@ export function validateMessage(type, content) {
     if (content.length > 2000) throw new HttpError(400, "Le message dépasse 2 000 caractères.");
     return { kind: "text" };
   }
-  if (!["image", "audio", "file"].includes(type)) {
+  if (!["image", "audio", "file", "location"].includes(type)) {
     throw new HttpError(400, "Type de message non pris en charge.");
+  }
+  if (type === "location") {
+    return { kind: "location" };
   }
   const match = DATA_URI_PATTERNS[type].exec(content);
   if (!match) throw new HttpError(400, "Fichier invalide.");

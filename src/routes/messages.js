@@ -132,7 +132,7 @@ export async function handleMessagesRoute(request, env, ctx, url) {
     const media = validateMessage(body.type, body.content);
     const id = randomUUID();
     let mediaKey = null;
-    if (media.kind !== "text") {
+    if (media.kind !== "text" && media.kind !== "location") {
       mediaKey = "messages/" + id + "." + media.extension;
       await putMedia(env, mediaKey, media.buffer, media.contentType);
     }

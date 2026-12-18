@@ -243,7 +243,11 @@ function clearReplyTo() {
 }
   const photoInput = document.getElementById("photoInput");
   const fileInput = document.getElementById("fileInput");
-  const fileButton = document.getElementById("fileButton");
+  const attachButton = document.getElementById("attachButton");
+  const attachMenu = document.getElementById("attachMenu");
+  const attachPhoto = document.getElementById("attachPhoto");
+  const attachFile = document.getElementById("attachFile");
+  const attachLocation = document.getElementById("attachLocation");
   const emojiPicker = document.getElementById("emojiPicker");
   const reactionPicker = document.getElementById("reactionPicker");
   const reactionPickerCard = document.getElementById("reactionPickerCard");
@@ -6734,6 +6738,11 @@ function clearReplyTo() {
     event.preventDefault();
     const text = messageInput.value.trim();
     if (!text) return;
+    const contact = currentContact();
+    if (!contact || !ready) {
+      showToast("Aucune conversation sélectionnée.");
+      return;
+    }
     messageInput.value = "";
     messageInput.style.height = "33px";
     if (!isMobileViewport()) messageInput.focus();
@@ -6741,9 +6750,8 @@ function clearReplyTo() {
       await addMessage("text", text, undefined, { replyTo: pendingReplyTo });
       clearReplyTo();
     } catch (error) {
-      const contact = currentContact();
-      if (contact) handleConversationFailure(contact.id, error);
-      else handleServerFailure(error, "Impossible d'envoyer ce message.");
+      showToast(error.message || "Impossible d'envoyer ce message.");
+      console.error("Échec envoi message:", error);
     }
   });
   messageInput.addEventListener("keydown", (event) => {
@@ -6756,7 +6764,71 @@ function clearReplyTo() {
     messageInput.style.height = "33px";
     messageInput.style.height = Math.min(messageInput.scrollHeight, 110) + "px";
   });
-  document.getElementById("photoButton").addEventListener("click", () => photoInput.click());
+  attachButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = attachMenu.hidden;
+    attachMenu.hidden = !open;
+    attachButton.setAttribute("aria-expanded", String(!open));
+    if (!open) {
+      emojiPicker.hidden = true;
+    }
+  });
+
+  attachPhoto.addEventListener("click", () => {
+    attachMenu.hidden = true;
+    attachButton.setAttribute("aria-expanded", "false");
+    photoInput.click();
+  });
+
+  attachFile.addEventListener("click", () => {
+    attachMenu.hidden = true;
+    attachButton.setAttribute("aria-expanded", "false");
+    fileInput.click();
+  });
+
+  attachLocation.addEventListener("click", async () => {
+    attachMenu.hidden = true;
+    attachButton.setAttribute("aria-expanded", "false");
+    if (!navigator.geolocation) {
+      showToast("Géolocalisation non supportée par ce navigateur.");
+      return;
+    }
+    try {
+      showToast("Récupération de votre position…");
+      const pos = await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 10000 });
+      });
+      const { latitude, longitude, accuracy } = pos.coords;
+      const contact = currentContact();
+      if (!contact) return;
+      const payload = {
+        to: contact.id,
+        type: "location",
+        content: JSON.stringify({ lat: latitude, lon: longitude, accuracy, updatedAt: new Date().toISOString() }),
+        clientId: "temp-" + Date.now()
+      };
+      const result = await api("/messages", { method: "POST", body: JSON.stringify(payload) });
+      upsertSavedMessage(contact, result.message, { tempId: payload.clientId });
+      contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+      persist();
+      if (state.selectedId === contact.id) {
+        appendOrUpdateSingleMessage(contact, result.message, true);
+      }
+      updateContactRow(contact);
+      showToast("Position envoyée.");
+    } catch (error) {
+      showToast("Impossible d'envoyer votre position.");
+      console.error(error);
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!attachButton.contains(event.target) && !attachMenu.contains(event.target)) {
+      attachMenu.hidden = true;
+      attachButton.setAttribute("aria-expanded", "false");
+    }
+  });
+
   photoInput.addEventListener("change", async () => {
     const file = photoInput.files && photoInput.files[0];
     if (!file) return;
@@ -6778,7 +6850,6 @@ function clearReplyTo() {
       photoInput.value = "";
     }
   });
-  fileButton.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
