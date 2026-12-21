@@ -226,34 +226,69 @@ const shell = document.querySelector(".app-shell");
 const composer = document.getElementById("composer");
 const messageInput = document.getElementById("messageInput");
 const composerInput = document.querySelector(".composer-input");
+const defaultMessagePlaceholder = messageInput
+  ? (messageInput.getAttribute("placeholder") || "Votre message.")
+  : "Votre message.";
 
 const replyBar = document.createElement("div");
 replyBar.className = "reply-bar";
+replyBar.setAttribute("role", "region");
+replyBar.setAttribute("aria-label", "Réponse à un message");
+replyBar.setAttribute("aria-hidden", "true");
 replyBar.innerHTML = `
-  <div class="reply-bar-content">
-    <div class="reply-bar-label">Répondre à</div>
-    <div class="reply-bar-preview"></div>
-  </div>
-  <button type="button" class="reply-bar-cancel" aria-label="Annuler la réponse">✕</button>
+  <span class="reply-bar-icon" aria-hidden="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10a6 6 0 0 1 6 6v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </span>
+  <button type="button" class="reply-bar-content" title="Aller au message cité">
+    <span class="reply-bar-label"></span>
+    <span class="reply-bar-preview"></span>
+  </button>
+  <button type="button" class="reply-bar-cancel" aria-label="Annuler la réponse" title="Annuler la réponse">✕</button>
 `;
-replyBar.querySelector(".reply-bar-cancel").addEventListener("click", () => {
-  pendingReplyTo = null;
-  replyBar.classList.remove("visible");
-  messageInput.focus();
+const replyBarContent = replyBar.querySelector(".reply-bar-content");
+const replyBarLabel = replyBar.querySelector(".reply-bar-label");
+const replyBarPreview = replyBar.querySelector(".reply-bar-preview");
+const replyBarCancel = replyBar.querySelector(".reply-bar-cancel");
+replyBarCancel.addEventListener("click", () => {
+  clearReplyTo();
+  if (messageInput) messageInput.focus();
 });
-composer.parentNode.insertBefore(replyBar, composer);
+replyBarContent.addEventListener("click", () => {
+  if (!pendingReplyTo) return;
+  if (!focusMessageRow(pendingReplyTo)) {
+    showToast("Le message d'origine est introuvable.");
+  }
+});
+replyBar.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    clearReplyTo();
+    if (messageInput) messageInput.focus();
+  }
+});
+if (composer && composer.parentNode) composer.parentNode.insertBefore(replyBar, composer);
 
-function setReplyTo(messageId, senderName, previewText) {
-  pendingReplyTo = messageId;
-  const preview = replyBar.querySelector(".reply-bar-preview");
-  preview.textContent = (senderName ? senderName + ": " : "") + previewText;
+function setReplyTo(message, contact = currentContact()) {
+  if (!message || !message.id) return;
+  pendingReplyTo = message.id;
+  const sender = replySenderLabel(message, contact);
+  replyBarLabel.textContent = sender === "Vous" ? "Répondre à votre message" : "Répondre à " + sender;
+  replyBarPreview.textContent = replyMessageExcerpt(message, 140);
   replyBar.classList.add("visible");
-  messageInput.focus();
+  replyBar.setAttribute("aria-hidden", "false");
+  if (messageInput) {
+    messageInput.placeholder = sender === "Vous" ? "Répondre à votre message…" : "Répondre à " + sender + "…";
+  }
+  updateReplyTargetHighlight();
+  if (messageInput) messageInput.focus({ preventScroll: true });
 }
 
 function clearReplyTo() {
   pendingReplyTo = null;
   replyBar.classList.remove("visible");
+  replyBar.setAttribute("aria-hidden", "true");
+  if (messageInput) messageInput.placeholder = defaultMessagePlaceholder;
+  updateReplyTargetHighlight();
 }
   const photoInput = document.getElementById("photoInput");
   const fileInput = document.getElementById("fileInput");
@@ -2153,6 +2188,7 @@ function clearReplyTo() {
       left.to !== right.to ||
       left.type !== right.type ||
       left.content !== right.content ||
+      left.replyTo !== right.replyTo ||
       left.updatedAt !== right.updatedAt ||
       left.readAt !== right.readAt ||
       left.deletedAt !== right.deletedAt ||
@@ -2218,6 +2254,47 @@ function clearReplyTo() {
     if (message.type === "image") return "Photo";
     if (message.type === "audio") return "Note vocale";
     return String(message.content || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  }
+
+  function replySenderLabel(message, contact = currentContact()) {
+    if (!message) return "Contact";
+    return message.from === state.id ? "Vous" : ((contact && contact.name) || message.from || "Contact");
+  }
+
+  function replyMessageExcerpt(message, limit = 90) {
+    if (!message) return "Message indisponible";
+    if (message.deletedAt || message.type === "deleted") return "Message supprimé";
+    if (message.type === "image") return "Photo";
+    if (message.type === "audio") return "Note vocale";
+    if (message.type === "file") return message.fileName ? "Fichier · " + message.fileName : "Fichier";
+    if (message.type === "location") return "Position partagée";
+    const text = String(message.content || "").replace(/\s+/g, " ").trim();
+    if (!text) return "Message";
+    return text.length > limit ? text.slice(0, Math.max(1, limit - 1)) + "…" : text;
+  }
+
+  function updateReplyTargetHighlight() {
+    if (!messageArea) return;
+    messageArea.querySelectorAll(".message-row.is-reply-target").forEach((row) => {
+      if (row.dataset.messageId !== pendingReplyTo) row.classList.remove("is-reply-target");
+    });
+    if (!pendingReplyTo) return;
+    const row = messageArea.querySelector('.message-row[data-message-id="' + pendingReplyTo + '"]');
+    if (row) row.classList.add("is-reply-target");
+  }
+
+  function focusMessageRow(messageId) {
+    if (!messageArea || !messageId) return false;
+    const row = messageArea.querySelector('.message-row[data-message-id="' + messageId + '"]');
+    if (!row) return false;
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+    row.classList.remove("is-jump-target");
+    void row.offsetWidth;
+    row.classList.add("is-jump-target");
+    clearTimeout(row.replyJumpTimer);
+    row.replyJumpTimer = setTimeout(() => row.classList.remove("is-jump-target"), 1400);
+    return true;
   }
 
 
@@ -3211,7 +3288,8 @@ function clearReplyTo() {
     const outgoing = message.from === state.id;
     row.className = "message-row" + (outgoing ? " outgoing" : " incoming") +
       (message.pending ? " is-pending" : "") +
-      (message.failed ? " is-failed" : "");
+      (message.failed ? " is-failed" : "") +
+      (pendingReplyTo === message.id ? " is-reply-target" : "");
     row.dataset.messageId = message.id;
     const avatar = document.createElement("span");
     avatar.className = "message-avatar";
@@ -3431,23 +3509,26 @@ function clearReplyTo() {
 
     if (message.replyTo) {
       const cited = findMessageById(contact, message.replyTo);
-      const citedSender = cited ? (cited.from === state.id ? "Vous" : (contact?.name || cited.from)) : "Contact";
-      const citedText = !cited
-        ? "Message cité"
-        : cited.type === "image"
-          ? "Photo"
-          : cited.type === "audio"
-            ? "Note vocale"
-            : cited.content.replace(/\n/g, " ").slice(0, 70);
-      const replyPreview = document.createElement("div");
-      replyPreview.className = "message-replied-to";
+      const replyPreview = document.createElement("button");
+      replyPreview.type = "button";
+      replyPreview.className = "message-replied-to" + (cited ? "" : " is-missing");
+      replyPreview.title = cited ? "Aller au message cité" : "Message d'origine indisponible";
+      replyPreview.setAttribute("aria-label", cited ? "Aller au message cité" : "Message d'origine indisponible");
       const senderSpan = document.createElement("span");
       senderSpan.className = "replied-sender";
-      senderSpan.textContent = citedSender;
+      senderSpan.textContent = cited ? replySenderLabel(cited, contact) : "Message d'origine";
       const textSpan = document.createElement("span");
       textSpan.className = "replied-text";
-      textSpan.textContent = citedText;
+      textSpan.textContent = cited ? replyMessageExcerpt(cited, 90) : "Message supprimé ou indisponible";
       replyPreview.append(senderSpan, textSpan);
+      if (cited && cited.id !== message.id) {
+        replyPreview.addEventListener("click", (event) => {
+          event.stopPropagation();
+          if (!focusMessageRow(cited.id)) showToast("Le message d'origine est introuvable.");
+        });
+      } else {
+        replyPreview.disabled = true;
+      }
       bubble.prepend(replyPreview);
     }
 
@@ -3542,6 +3623,16 @@ function clearReplyTo() {
     const actions = document.createElement("div");
     actions.className = "message-actions";
 
+    const replyBtn = document.createElement("button");
+    replyBtn.type = "button";
+    replyBtn.className = "message-action message-reply-action";
+    replyBtn.textContent = "Répondre";
+    replyBtn.setAttribute("aria-label", "Répondre à ce message");
+    replyBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setReplyTo(message, contact);
+    });
+    actions.append(replyBtn);
 
     const reactBtn = document.createElement("button");
     reactBtn.type = "button";
