@@ -212,6 +212,7 @@ const shell = document.querySelector(".app-shell");
   const messageArea = document.getElementById("messageArea");
 const composer = document.getElementById("composer");
 const messageInput = document.getElementById("messageInput");
+const composerInput = document.querySelector(".composer-input");
 
 const replyBar = document.createElement("div");
 replyBar.className = "reply-bar";
@@ -330,8 +331,50 @@ function clearReplyTo() {
 
   /* --- Chiffrement pair à pair (E2EE) --- */
   const E2EE_STORAGE_KEY = "chathouz-e2ee-key-v1";
+  const SENT_PLAINTEXT_KEY = "chathouz-sent-plaintext-v1";
+  const SENT_PLAINTEXT_LIMIT = 300;
+  const OWN_ENCRYPTED_FALLBACK = "[Message chiffré – contenu indisponible sur cet appareil]";
   let myPrivateKey = null;
   let myKeyReady = false;
+
+  function readSentPlaintextMap() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(SENT_PLAINTEXT_KEY) || "{}");
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function rememberSentPlaintext(id, content) {
+    if (typeof id !== "string" || !id || typeof content !== "string" || !content) return;
+    try {
+      const map = readSentPlaintextMap();
+      delete map[id];
+      map[id] = content;
+      const keys = Object.keys(map);
+      if (keys.length > SENT_PLAINTEXT_LIMIT) {
+        for (const key of keys.slice(0, keys.length - SENT_PLAINTEXT_LIMIT)) delete map[key];
+      }
+      localStorage.setItem(SENT_PLAINTEXT_KEY, JSON.stringify(map));
+    } catch (error) {
+      console.warn("Impossible de mémoriser le texte du message envoyé.", error);
+    }
+  }
+
+  function recallSentPlaintext(id) {
+    if (typeof id !== "string" || !id) return null;
+    const map = readSentPlaintextMap();
+    return typeof map[id] === "string" ? map[id] : null;
+  }
+
+  function withOwnPlaintext(message, knownContent) {
+    if (!message || message.from !== state.id || !message.encrypted || message.content) return message;
+    const cached = recallSentPlaintext(message.id);
+    if (cached !== null) return { ...message, content: cached };
+    if (typeof knownContent === "string" && knownContent) return { ...message, content: knownContent };
+    return { ...message, content: OWN_ENCRYPTED_FALLBACK };
+  }
 
   async function b64ToCryptoKey(b64, isPrivate) {
     const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -437,7 +480,12 @@ function clearReplyTo() {
   async function decryptMessageIfNeeded(message) {
     if (!message || !message.encrypted || !message.ciphertext) return message;
     if (message.from === state.id) {
-      // L’expéditeur connaît déjà le contenu (gardé en clair localement)
+      // L’expéditeur ne peut pas déchiffrer sa propre copie chiffrée pour le destinataire :
+      // on restaure le texte conservé localement lors de l’envoi.
+      if (!message.content) {
+        const cached = recallSentPlaintext(message.id);
+        if (cached !== null) message.content = cached;
+      }
       return message;
     }
     try {
@@ -550,6 +598,7 @@ function clearReplyTo() {
     if (!recordingStatus) return;
     recordingStatus.hidden = false;
     recordingStatus.classList.toggle("is-busy", mode !== "recording");
+    if (composerInput) composerInput.classList.add("is-voice-active");
     if (recordingLabel) {
       recordingLabel.textContent = mode === "preparing" ? "Préparation" : mode === "sending" ? "Envoi" : "Enregistrement";
     }
@@ -579,6 +628,7 @@ function clearReplyTo() {
       recordingStatus.hidden = true;
       recordingStatus.classList.remove("is-busy");
     }
+    if (composerInput) composerInput.classList.remove("is-voice-active");
     resetRecordingWave();
     if (recordingTime) recordingTime.textContent = "0:00 / 0:20";
     if (recordingLabel) recordingLabel.textContent = "Enregistrement";
@@ -1758,7 +1808,10 @@ function clearReplyTo() {
     }
     return contact.messages.findIndex((known) => {
       if (!known.pending || known.type !== message.type) return false;
-      if (message.type === "text") return known.content === message.content;
+      if (message.type === "text") {
+        return known.content === message.content ||
+          Boolean(message.encrypted && known.ciphertext && known.ciphertext === message.ciphertext);
+      }
       if (message.type === "audio" && Number.isFinite(known.durationMs) && Number.isFinite(message.durationMs)) {
         return Math.abs(known.durationMs - message.durationMs) <= 2000;
       }
@@ -1772,6 +1825,10 @@ function clearReplyTo() {
     const pendingIndex = tempId
       ? contact.messages.findIndex((known) => known.id === tempId)
       : findPendingMessageIndex(contact, savedMessage, clientId);
+    const known = existingIndex >= 0
+      ? contact.messages[existingIndex]
+      : pendingIndex >= 0 ? contact.messages[pendingIndex] : null;
+    savedMessage = withOwnPlaintext(savedMessage, known && known.content);
 
     if (existingIndex >= 0) {
       contact.messages[existingIndex] = savedMessage;
@@ -3384,19 +3441,6 @@ function clearReplyTo() {
         text.className = "message-text";
         text.textContent = message.content;
         bubble.append(text);
-
-        // Bouton traduire sous la bulle (design NeoLuxe)
-        if (message.type === "text") {
-          const translateBtn = document.createElement("button");
-          translateBtn.type = "button";
-          translateBtn.className = "message-translate-btn";
-          translateBtn.setAttribute("aria-label", "Traduire ce message");
-          translateBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5.27h4.93l1.75 1.75C7.31 8.81 8.5 10 10 10c1.61 0 3.09-.79 4.08-2H15c-.55 2.27-2.52 4-4.92 4-2.31 0-4.32-1.39-5.19-3.5H2v-2h3.12c.41-.89.67-1.89.67-3 0-1.1-.26-2.11-.67-3H2v-2zM21 21.73h-4.93l-1.75-1.75c1.05 1.36 2.24 2.18 3.69 2.18 1.61 0 3.09-.79 4.08-2H21c.55-2.27 2.52-4 4.92-4 2.31 0 4.32 1.39 5.19 3.5H22v2h-3.12c-.41.89-.67 1.89-.67 3 0 1.1.26 2.11.67 3H22v2zM14.17 12.8c-.21-.47-.33-1-.33-1.58 0-.58.12-1.11.33-1.58h1.92c.21.47.33 1 .33 1.58 0 .58-.12 1.11-.33 1.58z"/></svg>';
-          translateBtn.addEventListener("click", () => {
-            openAssistantDialog({ task: "translate", text: message.content, origin: "message" });
-          });
-          bubble.append(translateBtn);
-        }
       }
     }
 
@@ -3775,11 +3819,27 @@ function clearReplyTo() {
       ...(msg.durationMs ? { durationMs: msg.durationMs } : {}),
       ...(msg.waveform ? { waveform: msg.waveform } : {})
     };
+    let encryptedPayload = null;
+    if (msg.type === "text" && contact.publicKey && msg.content && msg.content !== OWN_ENCRYPTED_FALLBACK) {
+      try {
+        encryptedPayload = await encryptTextFor(msg.content, contact.publicKey);
+      } catch (error) {
+        console.warn("Chiffrement E2EE impossible, envoi en clair.", error);
+      }
+    }
+    if (encryptedPayload) {
+      payload.content = "";
+      payload.iv = encryptedPayload.iv;
+      payload.ephemeral_public_key = encryptedPayload.ephemeralPublicKey;
+      payload.ciphertext = encryptedPayload.ciphertext;
+      payload.encrypted = 1;
+    }
     try {
       const result = await api("/messages", {
         method: "POST",
         body: JSON.stringify(payload)
       });
+      if (encryptedPayload) rememberSentPlaintext(result.message.id, msg.content);
       upsertSavedMessage(contact, result.message, { tempId: messageId });
       contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
       persist();
@@ -3808,6 +3868,13 @@ function clearReplyTo() {
         if (state.selectedId === contact.id) renderMessages(contact);
       }, nextExpiry - now);
     }
+  }
+
+  function snapMessageAreaToBottom() {
+    const previous = messageArea.style.scrollBehavior;
+    messageArea.style.scrollBehavior = "auto";
+    messageArea.scrollTop = messageArea.scrollHeight;
+    messageArea.style.scrollBehavior = previous;
   }
 
   function renderMessages(contact) {
@@ -3850,7 +3917,7 @@ function clearReplyTo() {
       renderMessage(message);
     }
     if (previousContactId !== contact.id || distanceFromBottom < 80) {
-      messageArea.scrollTop = messageArea.scrollHeight;
+      snapMessageAreaToBottom();
     } else {
       messageArea.scrollTop = previousScrollTop;
     }
@@ -4071,10 +4138,11 @@ function clearReplyTo() {
     persist();
     render();
     scheduleTypingStatusPoll(0);
+    autoResizeMessageInput();
     if (!isMobileViewport()) {
       messageInput.focus();
     } else {
-      messageArea.scrollTop = messageArea.scrollHeight;
+      snapMessageAreaToBottom();
     }
     markSelectedConversationRead();
     syncConversation(id).catch((error) => {
@@ -4095,8 +4163,11 @@ function clearReplyTo() {
     let updated = false;
     let receivedMessage = false;
     if (initialSync) {
-      const messages = response.messages.filter((message) => !message.deleted);
-      for (const m of messages) await decryptMessageIfNeeded(m);
+      const messages = [];
+      for (const m of response.messages.filter((message) => !message.deleted)) {
+        await decryptMessageIfNeeded(m);
+        messages.push(withOwnPlaintext(m));
+      }
       updated = !messageArraysEqual(contact.messages, messages);
       contact.messages = messages;
     } else {
@@ -4111,17 +4182,22 @@ function clearReplyTo() {
         } else if (index === -1) {
           const pendingIndex = findPendingMessageIndex(contact, message);
           await decryptMessageIfNeeded(message);
+          const resolved = withOwnPlaintext(message, pendingIndex >= 0 ? contact.messages[pendingIndex].content : "");
           if (pendingIndex >= 0) {
-            contact.messages[pendingIndex] = message;
+            contact.messages[pendingIndex] = resolved;
           } else {
-            contact.messages.push(message);
-            if (notify && message.from !== state.id) receivedMessage = true;
+            contact.messages.push(resolved);
+            if (notify && resolved.from !== state.id) receivedMessage = true;
           }
           updated = true;
         } else if (!messageEquals(contact.messages[index], message)) {
+          const known = contact.messages[index];
           await decryptMessageIfNeeded(message);
-          contact.messages[index] = message;
-          updated = true;
+          const resolved = withOwnPlaintext(message, known && known.content);
+          if (!messageEquals(known, resolved)) {
+            contact.messages[index] = resolved;
+            updated = true;
+          }
         }
       }
     }
@@ -4212,6 +4288,7 @@ function clearReplyTo() {
         body: JSON.stringify(payload),
         timeoutMs: options.timeoutMs
       });
+      if (encryptedPayload) rememberSentPlaintext(result.message.id, content);
       upsertSavedMessage(contact, result.message, { tempId });
       contact.messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
       persist();
@@ -4986,9 +5063,13 @@ function clearReplyTo() {
   function useAssistantResult() {
     if (!assistantLastResult) return;
     messageInput.value = assistantLastResult;
+    autoResizeMessageInput();
     messageInput.dispatchEvent(new Event("input", { bubbles: true }));
     closeAssistantDialog();
-    setTimeout(() => messageInput.focus(), 0);
+    setTimeout(() => {
+      autoResizeMessageInput();
+      messageInput.focus();
+    }, 0);
   }
 
   let avatarEditor = null;
@@ -6754,6 +6835,26 @@ function clearReplyTo() {
     render();
     contactList.querySelector(".contact-item")?.focus();
   });
+  function autoResizeMessageInput() {
+    if (!messageInput || !composerInput) return;
+    if (!messageInput.getClientRects().length) return;
+    const previousScrollTop = messageInput.scrollTop;
+    const wasAtBottom = Boolean(messageArea)
+      && messageArea.scrollHeight - messageArea.scrollTop - messageArea.clientHeight < 24;
+    messageInput.style.height = "auto";
+    messageInput.style.overflowY = "hidden";
+    const fullHeight = messageInput.value.length ? messageInput.scrollHeight : 34;
+    const cssMax = parseFloat(getComputedStyle(messageInput).maxHeight);
+    const cap = Number.isFinite(cssMax) && cssMax > 34 ? cssMax : 166;
+    const nextHeight = Math.max(34, Math.min(fullHeight, cap));
+    messageInput.style.height = nextHeight + "px";
+    const scrollable = fullHeight > cap + 0.5;
+    messageInput.style.overflowY = scrollable ? "auto" : "hidden";
+    messageInput.scrollTop = scrollable ? previousScrollTop : 0;
+    composerInput.classList.toggle("is-multiline", nextHeight > 40);
+    if (wasAtBottom) snapMessageAreaToBottom();
+  }
+
   composer.addEventListener("submit", async (event) => {
     event.preventDefault();
     const text = messageInput.value.trim();
@@ -6764,7 +6865,7 @@ function clearReplyTo() {
       return;
     }
     messageInput.value = "";
-    messageInput.style.height = "33px";
+    autoResizeMessageInput();
     if (!isMobileViewport()) messageInput.focus();
     try {
       await addMessage("text", text, undefined, { replyTo: pendingReplyTo });
@@ -6779,10 +6880,6 @@ function clearReplyTo() {
       event.preventDefault();
       composer.requestSubmit();
     }
-  });
-  messageInput.addEventListener("input", () => {
-    messageInput.style.height = "33px";
-    messageInput.style.height = Math.min(messageInput.scrollHeight, 110) + "px";
   });
   attachButton.addEventListener("click", (event) => {
     event.stopPropagation();
@@ -6995,9 +7092,22 @@ function clearReplyTo() {
   }
 
   messageInput.addEventListener("input", () => {
+    autoResizeMessageInput();
     if (messageInput.value.trim()) scheduleTypingPing(); else stopTypingPing();
   });
   messageInput.addEventListener("blur", () => { stopTypingPing(); });
+  window.addEventListener("resize", autoResizeMessageInput);
+  if ("ResizeObserver" in window) {
+    let lastMeasuredWidth = 0;
+    const messageInputWidthObserver = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width || 0;
+      if (Math.abs(width - lastMeasuredWidth) <= 0.5) return;
+      lastMeasuredWidth = width;
+      autoResizeMessageInput();
+    });
+    messageInputWidthObserver.observe(messageInput);
+  }
+  autoResizeMessageInput();
 
   let emojiPickerBuilt = false;
   function ensureEmojiPicker() {

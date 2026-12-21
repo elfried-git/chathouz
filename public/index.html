@@ -13,7 +13,7 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png">
-    <link rel="stylesheet" href="styles.css?v=20261217-pwa40">
+    <link rel="stylesheet" href="styles.css?v=20261221-pwa49">
   </head>
   <body>
     <div class="app-splash" id="appSplash" aria-busy="true">
@@ -189,15 +189,9 @@
               </span>
             </button>
             <div class="contact-header-actions">
-              <button class="tool-button" id="chatCallButton" type="button" title="Appel audio" aria-label="Appel audio">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.62 10.79c1.44-2.83 3.76-5.14 6.59-6.59a2.127 2.127 0 0 1 3 0L18 9.11l-3-3-1.11 1.11-1.61 1.61a4.254 4.254 0 0 0 0 6l1.61 1.61 1.11 1.11-3 3-1.11-1.11-1.61-1.61a2.127 2.127 0 0 1 0-3z"/></svg>
-              </button>
-              <button class="tool-button" id="chatVideoButton" type="button" title="Appel vidéo" aria-label="Appel vidéo">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14l5-5zM12 10l-5 5 5 5V5z"/></svg>
-              </button>
               <div class="chat-menu-wrap">
                 <button class="chat-menu-button" id="chatMenuButton" type="button" aria-label="Options du contact" aria-haspopup="menu" aria-expanded="false">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
                 </button>
                 <div class="chat-menu" id="chatMenu" role="menu" hidden>
                   <button class="chat-menu-item" id="viewContactProfileButton" type="button" role="menuitem">Voir le profil</button>
@@ -234,28 +228,30 @@
               <button class="tool-button" id="emojiButton" type="button" title="Choisir un emoji" aria-label="Choisir un emoji">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/></svg>
               </button>
-              <button class="tool-button assistant-button" id="assistantButton" type="button" title="Assistant d’écriture" aria-label="Ouvrir l’assistant d’écriture">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 3 1.4 4.1L16.5 8.5l-4.1 1.4L11 14l-1.4-4.1L5.5 8.5l4.1-1.4L11 3Z"/><path d="m18 14 .9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9.9-2.6Z"/></svg>
-              </button>
             </div>
             <label class="sr-only" for="messageInput">Votre message</label>
             <div class="composer-input">
               <textarea id="messageInput" rows="1" maxlength="2000" placeholder="Votre message…" required></textarea>
+              <div class="recording-status" id="recordingStatus" hidden aria-live="polite">
+                <span class="recording-dot" aria-hidden="true"></span>
+                <span class="recording-label sr-only" id="recordingLabel">Enregistrement</span>
+                <span class="recording-time" id="recordingTime">0:00 / 0:20</span>
+                <div class="recording-wave" id="recordingWave" aria-hidden="true"></div>
+                <button type="button" class="recording-cancel" id="voiceCancelButton" aria-label="Annuler l’enregistrement" title="Annuler l’enregistrement">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+                </button>
+              </div>
+              <button class="tool-button assistant-button" id="assistantButton" type="button" title="Traduire / assistant d’écriture" aria-label="Ouvrir l’assistant d’écriture et de traduction">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 3 1.4 4.1L16.5 8.5l-4.1 1.4L11 14l-1.4-4.1L5.5 8.5l4.1-1.4L11 3Z"/><path d="m18 14 .9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9.9-2.6Z"/></svg>
+              </button>
               <button class="tool-button voice-button" id="voiceButton" type="button" title="Enregistrer une note vocale" aria-label="Enregistrer une note vocale">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg>
               </button>
-              <button class="send-button" type="submit" aria-label="Envoyer le message" title="Envoyer">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/><path d="M9.7 13.3 14 9"/></svg>
-              </button>
             </div>
+            <button class="send-button" type="submit" aria-label="Envoyer le message" title="Envoyer">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/><path d="M9.7 13.3 14 9"/></svg>
+            </button>
           </form>
-          <div class="recording-status" id="recordingStatus" hidden aria-live="polite">
-            <span class="recording-dot" aria-hidden="true"></span>
-            <span class="recording-label" id="recordingLabel">Enregistrement</span>
-            <span class="recording-time" id="recordingTime">0:00 / 0:20</span>
-            <div class="recording-wave" id="recordingWave" aria-hidden="true"></div>
-            <button type="button" class="recording-cancel" id="voiceCancelButton" aria-label="Annuler l’enregistrement">Annuler</button>
-          </div>
           <p class="composer-note" id="recordingHint">Entrée pour envoyer</p>
         </div>
       </section>
@@ -675,6 +671,6 @@
     </dialog>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js?v=20261217-pwa40"></script>
+    <script src="app.js?v=20261221-pwa49"></script>
   </body>
 </html>
