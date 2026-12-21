@@ -5,6 +5,19 @@
   const needsEmojiFont = /windows|linux|chrome ?os/i.test(platformName) && !/android/i.test(navigator.userAgent);
   if (needsEmojiFont) document.documentElement.classList.add("emoji-font-polyfill");
 
+  // Contours de focus visibles uniquement en navigation clavier (jamais après un clic ou un toucher).
+  const setKeyboardNav = (active) => {
+    document.documentElement.classList.toggle("keyboard-nav", active);
+  };
+  document.addEventListener("keydown", (event) => {
+    if (["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
+    setKeyboardNav(true);
+  }, true);
+  const clearKeyboardNav = () => setKeyboardNav(false);
+  document.addEventListener("pointerdown", clearKeyboardNav, true);
+  document.addEventListener("mousedown", clearKeyboardNav, true);
+  document.addEventListener("touchstart", clearKeyboardNav, true);
+
   const STORAGE_KEY = "chathouz-state-v1";
   const LAST_ACCOUNT_KEY = "chathouz-last-account-id";
   const COLORS = [
