@@ -36,8 +36,7 @@ export async function handleMeRoute(request, env, ctx, url) {
       sessionCreatedAt: user.session_created_at || user.created_at || null,
       lastBlockedAttempt: lastBlockedAttempt(user),
       screenProtection: user.screen_protection === 1,
-      dnd: user.dnd === 1,
-      hideLastSeen: user.hide_last_seen === 1
+      dnd: user.dnd === 1
     });
   }
 
@@ -51,25 +50,6 @@ export async function handleMeRoute(request, env, ctx, url) {
       .bind(body.dnd ? 1 : 0, userId)
       .run();
     return json({ dnd: body.dnd });
-  }
-
-  if (request.method === "PATCH" && url.pathname === "/api/me/last-seen") {
-    const { userId, user } = await authenticate(request, env);
-    const body = await readJson(request);
-    if (Object.keys(body).length !== 1 || typeof body.hideLastSeen !== "boolean") {
-      throw new HttpError(400, "Indiquez un réglage de dernière connexion valide.");
-    }
-    if ((user.hide_last_seen === 1) !== body.hideLastSeen) {
-      await env.DB.prepare("UPDATE users SET hide_last_seen = ? WHERE id = ?")
-        .bind(body.hideLastSeen ? 1 : 0, userId)
-        .run();
-      const friends = await friendIdsFor(env.DB, userId);
-      publishEvent(env, ctx, [userId, ...friends], {
-        type: "friends:changed",
-        reason: "privacy"
-      });
-    }
-    return json({ hideLastSeen: body.hideLastSeen });
   }
 
   if (request.method === "PATCH" && url.pathname === "/api/me/privacy") {
@@ -220,14 +200,12 @@ export async function handleMeRoute(request, env, ctx, url) {
     if (!user) throw new HttpError(404, "Aucun compte ne correspond à cet identifiant.");
     const requesterIsFriend = await isFriend(env.DB, requesterId, id);
     const presence = await env.DB.prepare("SELECT last_seen_ms FROM presence WHERE user_id = ?").bind(id).first();
-    const hideLastSeen = requesterIsFriend && user.hide_last_seen === 1;
     return json({
       id,
       name: publicDisplayName(user, "Contact " + id.slice(-4)),
       bio: requesterIsFriend ? (user.bio || null) : null,
       isFriend: requesterIsFriend,
-      hideLastSeen,
-      isOnline: requesterIsFriend && !hideLastSeen && presenceIsOnline(presence ? Number(presence.last_seen_ms) : 0),
+      isOnline: requesterIsFriend && presenceIsOnline(presence ? Number(presence.last_seen_ms) : 0),
       avatar: requesterIsFriend ? publicAvatar(env, user) : null,
       avatarVersion: requesterIsFriend ? (user.avatar_version || null) : null,
       publicKey: requesterIsFriend ? (user.public_key || null) : null

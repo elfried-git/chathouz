@@ -45,7 +45,6 @@ async function sessionResponse(env, user, token, extra = {}) {
     sessionCreatedAt: extra.sessionCreatedAt || user.created_at || null,
     screenProtection: user.screen_protection === 1,
     dnd: user.dnd === 1,
-    hideLastSeen: user.hide_last_seen === 1,
     ...extra
   };
 }

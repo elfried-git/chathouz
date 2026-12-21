@@ -169,65 +169,6 @@ describe("temps réel", () => {
     }
   });
 
-  it("ne diffuse pas la présence d'un utilisateur qui masque sa dernière connexion", async () => {
-    const alice = await createAccount();
-    const bob = await createAccount();
-    await makeFriends(alice, bob);
-    await api("/api/me/last-seen", {
-      method: "PATCH",
-      user: bob,
-      body: { hideLastSeen: true }
-    });
-
-    const aliceSocket = await openSocket(alice);
-    const presenceEvents = [];
-    const onMessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === "presence" && data.userId === bob.id) presenceEvents.push(data);
-      } catch {
-        // Message non JSON ignoré.
-      }
-    };
-    aliceSocket.socket.addEventListener("message", onMessage);
-    let bobSocket = null;
-    try {
-      bobSocket = await openSocket(bob);
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      expect(presenceEvents).toHaveLength(0);
-
-      const changed = waitForMessage(
-        aliceSocket.socket,
-        (data) => data.type === "friends:changed" && data.reason === "privacy"
-      );
-      await api("/api/me/last-seen", {
-        method: "PATCH",
-        user: bob,
-        body: { hideLastSeen: false }
-      });
-      await changed;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(presenceEvents).toHaveLength(0);
-
-      const offline = waitForMessage(
-        aliceSocket.socket,
-        (data) => data.type === "presence" && data.userId === bob.id && data.online === false
-      );
-      bobSocket.socket.close(1000, "test");
-      await offline;
-    } finally {
-      aliceSocket.socket.removeEventListener("message", onMessage);
-      if (bobSocket) {
-        try {
-          bobSocket.socket.close(1000, "test");
-        } catch {
-          // Déjà fermé.
-        }
-      }
-      aliceSocket.socket.close(1000, "test");
-    }
-  });
-
   it("consomme un ticket une seule fois", async () => {
     const user = await createAccount();
     const issued = await api("/api/realtime-ticket", { method: "POST", user, body: {} });

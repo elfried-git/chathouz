@@ -205,8 +205,6 @@ const shell = document.querySelector(".app-shell");
   const notificationStatus = document.getElementById("notificationStatus");
   const dndStatus = document.getElementById("dndStatus");
   const dndToggleButton = document.getElementById("dndToggleButton");
-  const lastSeenStatus = document.getElementById("lastSeenStatus");
-  const lastSeenToggleButton = document.getElementById("lastSeenToggleButton");
   const installAppButton = document.getElementById("installAppButton");
   const installAppStatus = document.getElementById("installAppStatus");
   const blockedUsersList = document.getElementById("blockedUsersList");
@@ -850,8 +848,7 @@ function clearReplyTo() {
       suggestions: [],
       selectedId: null,
       notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1",
-      dndEnabled: localStorage.getItem(DND_PREF_KEY) === "1",
-      hideLastSeen: false
+      dndEnabled: localStorage.getItem(DND_PREF_KEY) === "1"
     };
   }
 
@@ -899,7 +896,6 @@ function clearReplyTo() {
             messages: [],
             unreadCount: 0,
             isOnline: false,
-            hideLastSeen: false,
             avatar: null,
             avatarVersion: typeof contact.avatarVersion === "string" ? contact.avatarVersion : null,
             avatarLoaded: false
@@ -909,8 +905,7 @@ function clearReplyTo() {
           suggestions: [],
           selectedId: typeof saved.selectedId === "string" ? saved.selectedId : null,
           notificationsEnabled: localStorage.getItem(NOTIFICATIONS_PREF_KEY) === "1",
-          dndEnabled: localStorage.getItem(DND_PREF_KEY) === "1",
-          hideLastSeen: false
+          dndEnabled: localStorage.getItem(DND_PREF_KEY) === "1"
         };
       }
     } catch (error) {
@@ -1155,41 +1150,6 @@ function clearReplyTo() {
       showToast("Impossible de modifier le mode Ne pas déranger.");
     } finally {
       if (dndToggleButton) dndToggleButton.disabled = !state.id;
-    }
-  }
-
-  function updateLastSeenUi() {
-    if (!lastSeenToggleButton || !lastSeenStatus) return;
-    const hidden = Boolean(state.hideLastSeen);
-    lastSeenStatus.textContent = hidden
-      ? "Votre dernière connexion est masquée : personne ne voit votre statut en ligne."
-      : "Votre statut en ligne est visible par vos amis.";
-    lastSeenStatus.classList.toggle("warning", hidden);
-    lastSeenToggleButton.textContent = hidden ? "Afficher ma dernière connexion" : "Masquer ma dernière connexion";
-    lastSeenToggleButton.setAttribute("aria-pressed", String(hidden));
-    lastSeenToggleButton.disabled = !state.id;
-  }
-
-  function setLastSeenHidden(hidden) {
-    state.hideLastSeen = Boolean(hidden);
-    updateLastSeenUi();
-  }
-
-  async function toggleLastSeen() {
-    if (!state.id) return;
-    const next = !state.hideLastSeen;
-    if (lastSeenToggleButton) lastSeenToggleButton.disabled = true;
-    try {
-      const result = await api("/me/last-seen", {
-        method: "PATCH",
-        body: JSON.stringify({ hideLastSeen: next })
-      });
-      setLastSeenHidden(result && typeof result.hideLastSeen === "boolean" ? result.hideLastSeen : next);
-    } catch (error) {
-      console.error("Impossible de modifier le réglage de dernière connexion.", error);
-      showToast("Impossible de modifier le réglage de dernière connexion.");
-    } finally {
-      if (lastSeenToggleButton) lastSeenToggleButton.disabled = !state.id;
     }
   }
 
@@ -2025,7 +1985,11 @@ function clearReplyTo() {
   function refreshChatPresence() {
     const contact = currentContact();
     if (!contact) return;
-    applyChatPresence(contact);
+    chatPresence.textContent = contact.isTyping
+      ? "En train d'écrire..."
+      : contact.isOnline ? "En ligne" : "Hors ligne";
+    chatPresence.classList.toggle("online", contact.isOnline || Boolean(contact.isTyping));
+    chatPresence.classList.toggle("typing", Boolean(contact.isTyping));
   }
 
   function applyRealtimeTyping(data) {
@@ -2056,7 +2020,7 @@ function clearReplyTo() {
   function applyRealtimePresence(userId, online) {
     const contact = state.contacts.find((entry) => entry.id === userId);
     if (!contact) return;
-    contact.isOnline = online && !contact.hideLastSeen;
+    contact.isOnline = online;
     updateContactRow(contact);
     if (!welcomeScreen || !welcomeScreen.hidden) renderHome();
     if (state.selectedId === contact.id) refreshChatPresence();
@@ -2139,33 +2103,6 @@ function clearReplyTo() {
 
   function currentContact() {
     return state.contacts.find((contact) => contact.id === state.selectedId) || null;
-  }
-
-  function contactIsOnline(contact) {
-    return Boolean(contact && contact.isOnline && !contact.hideLastSeen);
-  }
-
-  function contactPresenceLabel(contact) {
-    if (contact && contact.hideLastSeen) return "";
-    return contactIsOnline(contact) ? "En ligne" : "Hors ligne";
-  }
-
-  function contactAriaLabel(contact) {
-    const presence = contactPresenceLabel(contact);
-    const unreadText = contact.unreadCount === 1
-      ? "1 message non lu"
-      : contact.unreadCount + " messages non lus";
-    return "Ouvrir la conversation avec " + contact.name +
-      (presence ? ", " + presence : "") +
-      (contact.unreadCount > 0 ? ", " + unreadText : "");
-  }
-
-  function applyChatPresence(contact) {
-    const label = contact.isTyping ? "En train d'écrire..." : contactPresenceLabel(contact);
-    chatPresence.textContent = label;
-    chatPresence.hidden = !label;
-    chatPresence.classList.toggle("online", contactIsOnline(contact) || Boolean(contact.isTyping));
-    chatPresence.classList.toggle("typing", Boolean(contact.isTyping));
   }
 
   function isMobileViewport() {
@@ -2606,7 +2543,14 @@ function clearReplyTo() {
       const result = await api("/typing?with=" + encodeURIComponent(contact.id), { timeoutMs: 5000 });
       if (state.selectedId !== contact.id) return;
       contact.isTyping = result.typing === true;
-      applyChatPresence(contact);
+      if (contact.isTyping) {
+        chatPresence.textContent = "En train d'écrire...";
+        chatPresence.classList.add("online", "typing");
+      } else {
+        chatPresence.textContent = contact.isOnline ? "En ligne" : "Hors ligne";
+        chatPresence.classList.toggle("online", contact.isOnline);
+        chatPresence.classList.remove("typing");
+      }
     } catch (error) {
       // ignore transient typing errors
     }
@@ -2699,7 +2643,7 @@ function clearReplyTo() {
     if (welcomeScreen && welcomeScreen.hidden) return;
     if (homeMyCode) homeMyCode.textContent = state.id || "CH-XXXXXX";
     if (homeFriendsCount) homeFriendsCount.textContent = String(state.contacts.length);
-    const onlineCount = state.contacts.filter((contact) => contactIsOnline(contact)).length;
+    const onlineCount = state.contacts.filter((contact) => contact.isOnline).length;
     if (homeOnlineCount) {
       homeOnlineCount.textContent = String(onlineCount);
       homeOnlineCount.parentElement?.classList.toggle("empty", onlineCount === 0);
@@ -2707,9 +2651,7 @@ function clearReplyTo() {
 
     const featured = [...state.contacts]
       .sort((left, right) => {
-        const leftOnline = contactIsOnline(left);
-        const rightOnline = contactIsOnline(right);
-        if (leftOnline !== rightOnline) return rightOnline ? 1 : -1;
+        if (Boolean(left.isOnline) !== Boolean(right.isOnline)) return right.isOnline ? 1 : -1;
         return contactLastTime(right).localeCompare(contactLastTime(left));
       })
       .slice(0, 6);
@@ -2726,14 +2668,10 @@ function clearReplyTo() {
         avatar.className = "home-friend-avatar";
         renderAvatar(avatar, contact.name, contact.avatar);
         avatar.style.background = colorFor(contact.id);
-        const presenceText = contactPresenceLabel(contact);
-        head.append(avatar);
-        if (presenceText) {
-          const presence = document.createElement("span");
-          presence.className = "home-friend-presence" + (contactIsOnline(contact) ? " online" : "");
-          presence.textContent = presenceText;
-          head.append(presence);
-        }
+        const presence = document.createElement("span");
+        presence.className = "home-friend-presence" + (contact.isOnline ? " online" : "");
+        presence.textContent = contact.isOnline ? "En ligne" : "Hors ligne";
+        head.append(avatar, presence);
         const name = document.createElement("strong");
         name.textContent = contact.name;
         const preview = document.createElement("span");
@@ -2741,11 +2679,6 @@ function clearReplyTo() {
         preview.textContent = lastMessage(contact);
         const foot = document.createElement("span");
         foot.className = "home-friend-foot";
-        if (contact.messages.length) {
-          const time = document.createElement("time");
-          time.textContent = formatTime(contactLastTime(contact));
-          foot.append(time);
-        }
         if (contact.unreadCount > 0) {
           const unread = document.createElement("span");
           unread.className = "unread-count";
@@ -2784,11 +2717,6 @@ function clearReplyTo() {
       copy.append(name, preview);
       const meta = document.createElement("span");
       meta.className = "home-recent-meta";
-      if (contact.messages.length) {
-        const time = document.createElement("time");
-        time.textContent = formatTime(contactLastTime(contact));
-        meta.append(time);
-      }
       if (contact.unreadCount > 0) {
         const unread = document.createElement("span");
         unread.className = "unread-count";
@@ -2829,7 +2757,7 @@ function clearReplyTo() {
 
     const avatarWrap = button.querySelector(".list-avatar-wrap");
     let dot = avatarWrap ? avatarWrap.querySelector(".presence-dot") : null;
-    if (contactIsOnline(contact)) {
+    if (contact.isOnline) {
       if (!dot && avatarWrap) {
         dot = document.createElement("span");
         dot.className = "presence-dot online";
@@ -2839,7 +2767,6 @@ function clearReplyTo() {
     } else if (dot) {
       dot.remove();
     }
-    button.setAttribute("aria-label", contactAriaLabel(contact));
 
     const preview = button.querySelector(".contact-preview");
     if (preview) {
@@ -2853,18 +2780,6 @@ function clearReplyTo() {
       meta.className = "contact-meta";
       button.append(meta);
     }
-    let timeEl = meta.querySelector(".contact-time");
-    if (contact.messages.length) {
-      if (!timeEl) {
-        timeEl = document.createElement("span");
-        timeEl.className = "contact-time";
-        meta.prepend(timeEl);
-      }
-      timeEl.textContent = formatTime(contactLastTime(contact));
-    } else if (timeEl) {
-      timeEl.remove();
-    }
-
     let unreadEl = meta.querySelector(".unread-count");
     if (contact.unreadCount > 0) {
       if (!unreadEl) {
@@ -2879,7 +2794,7 @@ function clearReplyTo() {
 
     if (contactCount) contactCount.textContent = String(state.contacts.length);
     if (friendsOnlineCount) {
-      const onlineCount = state.contacts.filter((c) => contactIsOnline(c)).length;
+      const onlineCount = state.contacts.filter((c) => c.isOnline).length;
       friendsOnlineCount.textContent = onlineCount + " en ligne";
       friendsOnlineCount.classList.toggle("empty", onlineCount === 0);
     }
@@ -2897,15 +2812,13 @@ function clearReplyTo() {
     if (!storiesStrip) return;
     storiesStrip.replaceChildren();
     const sorted = [...state.contacts].sort((left, right) => {
-      const leftOnline = contactIsOnline(left);
-      const rightOnline = contactIsOnline(right);
-      if (leftOnline !== rightOnline) return rightOnline ? 1 : -1;
+      if (Boolean(left.isOnline) !== Boolean(right.isOnline)) return right.isOnline ? 1 : -1;
       return contactLastTime(right).localeCompare(contactLastTime(left));
     });
     for (const contact of sorted) {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "story-item" + (contactIsOnline(contact) ? " is-online" : "") + (contact.id === state.selectedId ? " is-active" : "");
+      btn.className = "story-item" + (contact.isOnline ? " is-online" : "") + (contact.id === state.selectedId ? " is-active" : "");
       btn.disabled = !ready || !connectionAvailable;
       btn.setAttribute("aria-label", "Ouvrir la discussion avec " + contact.name);
 
@@ -2916,7 +2829,7 @@ function clearReplyTo() {
       renderAvatar(avatar, contact.name, contact.avatar);
       avatar.style.background = colorFor(contact.id);
       wrap.append(avatar);
-      if (contactIsOnline(contact)) {
+      if (contact.isOnline) {
         const dot = document.createElement("span");
         dot.className = "story-online-dot";
         dot.setAttribute("aria-hidden", "true");
@@ -2953,7 +2866,7 @@ function clearReplyTo() {
     syncAppBadge();
     contactList.replaceChildren();
     contactCount.textContent = String(state.contacts.length);
-    const onlineCount = state.contacts.filter((contact) => contactIsOnline(contact)).length;
+    const onlineCount = state.contacts.filter((contact) => contact.isOnline).length;
     if (friendsOnlineCount) {
       friendsOnlineCount.textContent = onlineCount + " en ligne";
       friendsOnlineCount.classList.toggle("empty", onlineCount === 0);
@@ -2977,10 +2890,14 @@ function clearReplyTo() {
         (contact.id === state.selectedId ? " active" : "") +
         (contact.unreadCount > 0 ? " has-unread" : "");
       button.disabled = !ready || !connectionAvailable;
-      button.setAttribute("aria-label", contactAriaLabel(contact));
       const unreadText = contact.unreadCount === 1
         ? "1 message non lu"
         : contact.unreadCount + " messages non lus";
+      const presenceText = contact.isOnline ? "En ligne" : "Hors ligne";
+      const unreadLabel = contact.unreadCount > 0
+        ? ", " + unreadText
+        : "";
+      button.setAttribute("aria-label", "Ouvrir la conversation avec " + contact.name + ", " + presenceText + unreadLabel);
       const avatarWrap = document.createElement("span");
       avatarWrap.className = "list-avatar-wrap";
       const avatar = document.createElement("span");
@@ -2988,7 +2905,7 @@ function clearReplyTo() {
       renderAvatar(avatar, contact.name, contact.avatar);
       avatar.style.background = colorFor(contact.id);
       avatarWrap.append(avatar);
-      if (contactIsOnline(contact)) {
+      if (contact.isOnline) {
         const presenceDot = document.createElement("span");
         presenceDot.className = "presence-dot online";
         presenceDot.setAttribute("aria-hidden", "true");
@@ -3008,12 +2925,6 @@ function clearReplyTo() {
       button.append(avatarWrap, text);
       const meta = document.createElement("span");
       meta.className = "contact-meta";
-      if (contact.messages.length) {
-        const time = document.createElement("span");
-        time.className = "contact-time";
-        time.textContent = formatTime(contactLastTime(contact));
-        meta.append(time);
-      }
       if (contact.unreadCount > 0) {
         const unread = document.createElement("span");
         unread.className = "unread-count";
@@ -4167,12 +4078,12 @@ function clearReplyTo() {
     renderContacts();
     renderFriendRequests();
     renderFriendSuggestions();
+    renderHome();
     if (state.id) ensureMyKeyPair();
     const contact = currentContact();
     const selectedExists = Boolean(contact);
     welcome.hidden = selectedExists;
     conversation.hidden = !selectedExists;
-    renderHome();
     if (!selectedExists) {
       shell.classList.remove("mobile-chat");
       renderedContactId = null;
@@ -4184,7 +4095,11 @@ function clearReplyTo() {
     chatId.textContent = contact.id;
     renderAvatar(chatAvatar, contact.name, contact.avatar);
     chatAvatar.style.background = colorFor(contact.id);
-    applyChatPresence(contact);
+    chatPresence.textContent = contact.isTyping
+      ? "En train d'écrire..."
+      : contact.isOnline ? "En ligne" : "Hors ligne";
+    chatPresence.classList.toggle("online", contact.isOnline || Boolean(contact.isTyping));
+    chatPresence.classList.toggle("typing", Boolean(contact.isTyping));
     renderMessages(contact);
   }
 
@@ -4482,7 +4397,6 @@ function clearReplyTo() {
         messages: oldContact ? oldContact.messages : [],
         syncCursor: oldContact ? oldContact.syncCursor : undefined,
         unreadCount: friend.id === state.selectedId ? 0 : (friend.unreadCount || 0),
-        hideLastSeen: friend.hideLastSeen === true,
         isOnline: friend.isOnline === true,
         isTyping: oldContact ? Boolean(oldContact.isTyping) : false,
         avatarVersion: friend.avatarVersion || null,
@@ -4498,8 +4412,8 @@ function clearReplyTo() {
       };
     });
     const changed =
-      JSON.stringify(state.contacts.map((contact) => [contact.id, contact.name, contact.unreadCount || 0, Boolean(contact.isOnline), Boolean(contact.hideLastSeen), contact.avatarVersion || null]).sort()) !==
-        JSON.stringify(nextContacts.map((contact) => [contact.id, contact.name, contact.unreadCount, contact.isOnline, contact.hideLastSeen, contact.avatarVersion]).sort()) ||
+      JSON.stringify(state.contacts.map((contact) => [contact.id, contact.name, contact.unreadCount || 0, Boolean(contact.isOnline), contact.avatarVersion || null]).sort()) !==
+        JSON.stringify(nextContacts.map((contact) => [contact.id, contact.name, contact.unreadCount, contact.isOnline, contact.avatarVersion]).sort()) ||
       JSON.stringify(state.incomingRequests.map((request) => [request.id, request.status, request.name]).sort()) !==
         JSON.stringify(response.incoming.map((request) => [request.id, request.status, request.name]).sort()) ||
       JSON.stringify(state.outgoingRequests.map((request) => [request.id, request.status, request.name]).sort()) !==
@@ -4793,10 +4707,8 @@ function clearReplyTo() {
     contactProfileAvatar.style.background = colorFor(source.id);
     contactProfileName.textContent = source.name;
     contactProfileId.textContent = source.id;
-    const presenceText = contactPresenceLabel(source);
-    contactProfilePresence.textContent = presenceText;
-    contactProfilePresence.hidden = !presenceText;
-    contactProfilePresence.classList.toggle("online", contactIsOnline(source));
+    contactProfilePresence.textContent = source.isOnline ? "En ligne" : "Hors ligne";
+    contactProfilePresence.classList.toggle("online", Boolean(source.isOnline));
   }
 
   function openContactProfile(contactId) {
@@ -4834,7 +4746,6 @@ function clearReplyTo() {
         id: contactId,
         name: profile.name,
         avatar: profile.avatar || null,
-        hideLastSeen: profile.hideLastSeen === true,
         isOnline: profile.isOnline === true
       });
       contactProfileBio.textContent = profile.bio || "Aucune description pour le moment.";
@@ -4847,8 +4758,6 @@ function clearReplyTo() {
         contact.avatar = profile.avatar || null;
         contact.avatarVersion = profile.avatarVersion || null;
         contact.avatarLoaded = true;
-        contact.hideLastSeen = profile.hideLastSeen === true;
-        contact.isOnline = profile.isOnline === true;
         persist();
         render();
       }
@@ -5407,7 +5316,6 @@ function clearReplyTo() {
         };
         persist();
         setDndPreference(false);
-        setLastSeenHidden(false);
         if (account.recoveryKey) {
           showAccountCreatedBackup(account.id, account.recoveryKey);
         } else {
@@ -5489,7 +5397,6 @@ function clearReplyTo() {
       };
       persist();
       setDndPreference(account.dnd === true);
-      setLastSeenHidden(account.hideLastSeen === true);
       if (account.needsOnboarding === true) {
         setAuthView("register", { legacyOnboarding: true });
         onboardingNameInput.focus();
@@ -5545,11 +5452,9 @@ function clearReplyTo() {
         avatar: account.avatar || null,
         hasPassword: true,
         hasRecoveryKey: true,
-        activeDevice: account.activeDevice || null,
-        hideLastSeen: account.hideLastSeen === true
+        activeDevice: account.activeDevice || null
       };
       persist();
-      setLastSeenHidden(account.hideLastSeen === true);
       showAccountCreatedBackup(account.id, account.recoveryKey);
     } catch (error) {
       console.error("Impossible de récupérer le compte.", error);
@@ -5669,7 +5574,6 @@ function clearReplyTo() {
     refreshAccountDialogUi();
     updateNotificationUi();
     updateDndUi();
-    updateLastSeenUi();
     updateInstallUi();
     renderBlockedUsers();
     accountDialog.showModal();
@@ -6042,7 +5946,6 @@ function clearReplyTo() {
           state.sessionCreatedAt = account.sessionCreatedAt || null;
           state.lastBlockedAttempt = account.lastBlockedAttempt || null;
           setDndPreference(account.dnd === true);
-          setLastSeenHidden(account.hideLastSeen === true);
           needsOnboarding = account.needsOnboarding === true;
           applyFriendRequests(friendRequests, false);
           preloadedFriends = true;
@@ -6753,7 +6656,6 @@ function clearReplyTo() {
   });
   enableNotificationsButton.addEventListener("click", togglePushNotifications);
   dndToggleButton.addEventListener("click", toggleDnd);
-  if (lastSeenToggleButton) lastSeenToggleButton.addEventListener("click", toggleLastSeen);
   if (installAppButton) installAppButton.addEventListener("click", promptInstall);
   closeAccountDialog.addEventListener("click", () => accountDialog.close());
   accountDialog.addEventListener("click", (event) => {

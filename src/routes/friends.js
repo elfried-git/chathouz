@@ -28,7 +28,7 @@ export async function handleFriendsRoute(request, env, ctx, url) {
     const [{ results: relationships }, unreadCounts, { results: users }] = await Promise.all([
       env.DB.prepare("SELECT * FROM friend_requests").all(),
       getUnreadCounts(env.DB, userId),
-      env.DB.prepare("SELECT id, name, onboarding_complete, avatar_version, screen_protection, hide_last_seen, created_at FROM users").all()
+      env.DB.prepare("SELECT id, name, onboarding_complete, avatar_version, screen_protection, created_at FROM users").all()
     ]);
     const rows = relationships || [];
     const usersMap = new Map((users || []).map((user) => [user.id, user]));
@@ -52,13 +52,11 @@ export async function handleFriendsRoute(request, env, ctx, url) {
     }
     const friends = friendIds.map((friendId) => {
       const user = usersMap.get(friendId);
-      const hideLastSeen = Boolean(user && user.hide_last_seen === 1);
       return {
         id: friendId,
         name: publicDisplayName(user, "Contact " + friendId.slice(-4)),
         unreadCount: unreadCounts.get(friendId) || 0,
-        hideLastSeen,
-        isOnline: !hideLastSeen && presenceIsOnline(presenceMap.get(friendId) || 0),
+        isOnline: presenceIsOnline(presenceMap.get(friendId) || 0),
         avatarVersion: (user && user.avatar_version) || null,
         screenProtection: Boolean(user && user.screen_protection === 1)
       };
