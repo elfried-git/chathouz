@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { decryptFrom, encryptFor, exportPublicKey, generateKeyPair, importPublicKey } from "../src/crypto.js";
 import { getUnreadTotal } from "../src/db.js";
 import { api, createAccount, makeFriends, raw, sendMessage } from "./helpers.js";
 
@@ -20,6 +21,7 @@ describe("messages", () => {
     const bobInitial = await conversation(bob, alice);
     expect(bobInitial.messages).toHaveLength(2);
     expect(bobInitial.messages.every((m) => m.type === "text" && m.id)).toBe(true);
+    expect(bobInitial.messages.map((message) => message.content)).toEqual(["bonjour", "ça va ?"]);
     expect(bobInitial.cursor).toBeGreaterThanOrEqual(2);
 
     const third = await sendMessage(alice, bob, "troisième");
@@ -147,6 +149,79 @@ describe("messages", () => {
     });
     expect(removed.message.reactions["❤️"]).toContain(alice.id);
     expect(removed.message.reactions["🔥"]).toBeUndefined();
+  });
+
+  it("transmet et déchiffre un message chiffré par le client", async () => {
+    const alice = await createAccount();
+    const bob = await createAccount();
+    await makeFriends(alice, bob);
+
+    const bobKeys = await generateKeyPair();
+    const bobPublicKey = await exportPublicKey(bobKeys);
+    await api("/api/me/public-key", {
+      method: "PATCH",
+      user: bob,
+      body: { public_key: bobPublicKey }
+    });
+    const recipientKey = await importPublicKey(bobPublicKey);
+    const encrypted = await encryptFor("message secret", recipientKey);
+
+    const sent = await api("/api/messages", {
+      method: "POST",
+      user: alice,
+      body: {
+        to: bob.id,
+        type: "text",
+        content: "",
+        iv: encrypted.iv,
+        ephemeral_public_key: encrypted.ephemeralPublicKey,
+        ciphertext: encrypted.ciphertext,
+        encrypted: 1
+      }
+    });
+    expect(sent.message.encrypted).toBe(true);
+    expect(sent.message.content).toBe("");
+    expect(sent.message.iv).toBe(encrypted.iv);
+    expect(sent.message.ephemeralPublicKey).toBe(encrypted.ephemeralPublicKey);
+    expect(sent.message.ciphertext).toBe(encrypted.ciphertext);
+
+    const received = await conversation(bob, alice);
+    expect(received.messages).toHaveLength(1);
+    const incoming = received.messages[0];
+    expect(incoming.encrypted).toBe(true);
+    expect(incoming.content).toBe("");
+    const plaintext = await decryptFrom(
+      { iv: incoming.iv, ephemeralPublicKey: incoming.ephemeralPublicKey, ciphertext: incoming.ciphertext },
+      bobKeys.privateKey
+    );
+    expect(plaintext).toBe("message secret");
+
+    const row = await env.DB.prepare("SELECT content, ciphertext, encrypted FROM messages WHERE id = ?")
+      .bind(incoming.id)
+      .first();
+    expect(row.content).toBe("");
+    expect(row.ciphertext).toBe(encrypted.ciphertext);
+    expect(row.encrypted).toBe(1);
+  });
+
+  it("refuse une charge chiffrée incomplète", async () => {
+    const alice = await createAccount();
+    const bob = await createAccount();
+    await makeFriends(alice, bob);
+
+    const incomplete = await raw("/api/messages", {
+      method: "POST",
+      user: alice,
+      body: { to: bob.id, type: "text", content: "", encrypted: 1, iv: "abc" }
+    });
+    expect(incomplete.status).toBe(400);
+
+    const empty = await raw("/api/messages", {
+      method: "POST",
+      user: alice,
+      body: { to: bob.id, type: "text", content: "" }
+    });
+    expect(empty.status).toBe(400);
   });
 
   it("partage l'état de saisie entre amis", async () => {

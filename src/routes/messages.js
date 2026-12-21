@@ -1,10 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { authenticate } from "../auth.js";
-import { encryptFor, importPublicKey } from "../crypto.js";
 import {
   getCursor,
   getUnreadTotal,
-  getUserPublicKey,
   isBlockedEitherWay,
   isFriend,
   normalizeReactions,
@@ -20,6 +18,34 @@ import { USER_ID_PATTERN, normalizeWaveform, validateMessage, validateReactionEm
 
 const URL_PATTERN = /https?:\/\/[^\s<>"{}|\\^`\[\]]+/gi;
 const MESSAGE_ACTION_WINDOW_MS = 20 * 60 * 1000;
+const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function parseClientEncryption(body) {
+  const flag = body.encrypted === 1 || body.encrypted === true;
+  const hasIv = typeof body.iv === "string" && body.iv.length > 0;
+  const hasEphemeral = typeof body.ephemeral_public_key === "string" && body.ephemeral_public_key.length > 0;
+  const hasCiphertext = typeof body.ciphertext === "string" && body.ciphertext.length > 0;
+  if (!flag && !hasIv && !hasEphemeral && !hasCiphertext) return null;
+  if (body.type !== "text" || !flag || !hasIv || !hasEphemeral || !hasCiphertext) {
+    throw new HttpError(400, "Charge chiffrée invalide.");
+  }
+  if (
+    body.iv.length > 64 ||
+    body.ephemeral_public_key.length > 512 ||
+    body.ciphertext.length > 12000 ||
+    !BASE64_PATTERN.test(body.iv) ||
+    !BASE64_PATTERN.test(body.ephemeral_public_key) ||
+    !BASE64_PATTERN.test(body.ciphertext)
+  ) {
+    throw new HttpError(400, "Charge chiffrée invalide.");
+  }
+  return {
+    iv: body.iv,
+    ephemeral_public_key: body.ephemeral_public_key,
+    ciphertext: body.ciphertext,
+    encrypted: 1
+  };
+}
 
 async function extractOpenGraph(url) {
   try {
@@ -78,8 +104,8 @@ async function insertMessage(env, row) {
   await env.DB.batch([
     env.DB.prepare("UPDATE meta SET value = value + 1 WHERE key = 'message_revision'"),
     env.DB.prepare(
-      "INSERT INTO messages (id, from_user, to_user, type, content, media_key, duration_ms, waveform, reactions, reply_to, og_title, og_description, og_image, og_url, file_name, latitude, longitude, location_accuracy, location_address, location_tracking, created_at, updated_at, deleted_at, read_at, revision) " +
-      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, (SELECT value FROM meta WHERE key = 'message_revision'))"
+      "INSERT INTO messages (id, from_user, to_user, type, content, media_key, duration_ms, waveform, reactions, reply_to, og_title, og_description, og_image, og_url, file_name, latitude, longitude, location_accuracy, location_address, location_tracking, iv, ephemeral_public_key, ciphertext, encrypted, created_at, updated_at, deleted_at, read_at, revision) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, (SELECT value FROM meta WHERE key = 'message_revision'))"
     ).bind(
       row.id,
       row.from_user,
@@ -101,6 +127,10 @@ async function insertMessage(env, row) {
       row.location_accuracy,
       row.location_address,
       row.location_tracking,
+      row.iv,
+      row.ephemeral_public_key,
+      row.ciphertext,
+      row.encrypted,
       row.created_at
     )
   ]);
@@ -135,7 +165,8 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       throw new HttpError(403, "La demande d'amitié doit être acceptée avant de communiquer.");
     }
 
-    const media = validateMessage(body.type, body.content);
+    const clientEncryption = parseClientEncryption(body);
+    const media = clientEncryption ? { kind: "text" } : validateMessage(body.type, body.content);
     const id = randomUUID();
     let mediaKey = null;
     if (media.kind !== "text" && media.kind !== "location") {
@@ -168,25 +199,12 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       }
     }
 
-    const recipientPublicKey = await getUserPublicKey(env.DB, body.to);
-    let encryptedContent = null;
-    let encryptedMeta = null;
-    if (body.type === "text" && recipientPublicKey) {
-      try {
-        const recipientKey = await importPublicKey(recipientPublicKey);
-        encryptedContent = await encryptFor(body.content, recipientKey);
-        encryptedMeta = { iv: encryptedContent.iv, ephemeral_public_key: encryptedContent.ephemeralPublicKey, ciphertext: encryptedContent.ciphertext, encrypted: 1 };
-      } catch (error) {
-        console.warn("Chiffrement E2EE impossible, envoi en clair.", error);
-      }
-    }
-
     const row = {
       id,
       from_user: senderId,
       to_user: body.to,
       type: body.type,
-      content: encryptedMeta ? "" : (media.kind === "text" ? body.content : ""),
+      content: clientEncryption ? "" : (media.kind === "text" ? body.content : ""),
       media_key: mediaKey,
       duration_ms: null,
       waveform: null,
@@ -203,10 +221,10 @@ export async function handleMessagesRoute(request, env, ctx, url) {
       location_address: locationData ? locationData.address : null,
       location_tracking: locationData && locationData.tracking ? 1 : 0,
       created_at: nowIso(),
-      iv: encryptedMeta ? encryptedMeta.iv : null,
-      ephemeral_public_key: encryptedMeta ? encryptedMeta.ephemeral_public_key : null,
-      ciphertext: encryptedMeta ? encryptedMeta.ciphertext : null,
-      encrypted: encryptedMeta ? 1 : 0
+      iv: clientEncryption ? clientEncryption.iv : null,
+      ephemeral_public_key: clientEncryption ? clientEncryption.ephemeral_public_key : null,
+      ciphertext: clientEncryption ? clientEncryption.ciphertext : null,
+      encrypted: clientEncryption ? 1 : 0
     };
     if (body.type === "audio") {
       const durationMs = Number(body.durationMs);
@@ -275,7 +293,7 @@ export async function handleMessagesRoute(request, env, ctx, url) {
           env,
           message.id,
           Number(message.revision),
-          "content = ?, updated_at = ?",
+          "content = ?, updated_at = ?, encrypted = 0, iv = NULL, ephemeral_public_key = NULL, ciphertext = NULL",
           [body.content, updatedAt]
         );
         if (!updated) message = await findMessage(env, message.id);
