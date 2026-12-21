@@ -8627,3 +8627,23 @@ body.reaction-picker-open {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+/* --- Bulles : largeur ajustée au contenu, sans retour à la ligne inutile --- */
+.message-row {
+  width: 100%;
+}
+
+.message-content {
+  min-width: 0;
+  max-width: 82%;
+}
+
+.message-bubble {
+  max-width: 100%;
+}
+
+/* Espace réserve sous le dernier message (fiable même si le navigateur ignore le padding d'un conteneur flex défilant) */
+.message-area::after {
+  content: "";
+  flex: 0 0 10px;
+}
