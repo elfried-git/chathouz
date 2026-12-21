@@ -2025,11 +2025,7 @@ function clearReplyTo() {
   function refreshChatPresence() {
     const contact = currentContact();
     if (!contact) return;
-    chatPresence.textContent = contact.isTyping
-      ? "En train d'écrire..."
-      : contactPresenceLabel(contact);
-    chatPresence.classList.toggle("online", contactIsOnline(contact) || Boolean(contact.isTyping));
-    chatPresence.classList.toggle("typing", Boolean(contact.isTyping));
+    applyChatPresence(contact);
   }
 
   function applyRealtimeTyping(data) {
@@ -2150,8 +2146,26 @@ function clearReplyTo() {
   }
 
   function contactPresenceLabel(contact) {
-    if (contact && contact.hideLastSeen) return "Dernière connexion masquée";
+    if (contact && contact.hideLastSeen) return "";
     return contactIsOnline(contact) ? "En ligne" : "Hors ligne";
+  }
+
+  function contactAriaLabel(contact) {
+    const presence = contactPresenceLabel(contact);
+    const unreadText = contact.unreadCount === 1
+      ? "1 message non lu"
+      : contact.unreadCount + " messages non lus";
+    return "Ouvrir la conversation avec " + contact.name +
+      (presence ? ", " + presence : "") +
+      (contact.unreadCount > 0 ? ", " + unreadText : "");
+  }
+
+  function applyChatPresence(contact) {
+    const label = contact.isTyping ? "En train d'écrire..." : contactPresenceLabel(contact);
+    chatPresence.textContent = label;
+    chatPresence.hidden = !label;
+    chatPresence.classList.toggle("online", contactIsOnline(contact) || Boolean(contact.isTyping));
+    chatPresence.classList.toggle("typing", Boolean(contact.isTyping));
   }
 
   function isMobileViewport() {
@@ -2592,14 +2606,7 @@ function clearReplyTo() {
       const result = await api("/typing?with=" + encodeURIComponent(contact.id), { timeoutMs: 5000 });
       if (state.selectedId !== contact.id) return;
       contact.isTyping = result.typing === true;
-      if (contact.isTyping) {
-        chatPresence.textContent = "En train d'écrire...";
-        chatPresence.classList.add("online", "typing");
-      } else {
-        chatPresence.textContent = contactPresenceLabel(contact);
-        chatPresence.classList.toggle("online", contactIsOnline(contact));
-        chatPresence.classList.remove("typing");
-      }
+      applyChatPresence(contact);
     } catch (error) {
       // ignore transient typing errors
     }
@@ -2719,10 +2726,14 @@ function clearReplyTo() {
         avatar.className = "home-friend-avatar";
         renderAvatar(avatar, contact.name, contact.avatar);
         avatar.style.background = colorFor(contact.id);
-        const presence = document.createElement("span");
-        presence.className = "home-friend-presence" + (contactIsOnline(contact) ? " online" : "");
-        presence.textContent = contactPresenceLabel(contact);
-        head.append(avatar, presence);
+        const presenceText = contactPresenceLabel(contact);
+        head.append(avatar);
+        if (presenceText) {
+          const presence = document.createElement("span");
+          presence.className = "home-friend-presence" + (contactIsOnline(contact) ? " online" : "");
+          presence.textContent = presenceText;
+          head.append(presence);
+        }
         const name = document.createElement("strong");
         name.textContent = contact.name;
         const preview = document.createElement("span");
@@ -2828,6 +2839,7 @@ function clearReplyTo() {
     } else if (dot) {
       dot.remove();
     }
+    button.setAttribute("aria-label", contactAriaLabel(contact));
 
     const preview = button.querySelector(".contact-preview");
     if (preview) {
@@ -2965,14 +2977,10 @@ function clearReplyTo() {
         (contact.id === state.selectedId ? " active" : "") +
         (contact.unreadCount > 0 ? " has-unread" : "");
       button.disabled = !ready || !connectionAvailable;
+      button.setAttribute("aria-label", contactAriaLabel(contact));
       const unreadText = contact.unreadCount === 1
         ? "1 message non lu"
         : contact.unreadCount + " messages non lus";
-      const presenceText = contactPresenceLabel(contact);
-      const unreadLabel = contact.unreadCount > 0
-        ? ", " + unreadText
-        : "";
-      button.setAttribute("aria-label", "Ouvrir la conversation avec " + contact.name + ", " + presenceText + unreadLabel);
       const avatarWrap = document.createElement("span");
       avatarWrap.className = "list-avatar-wrap";
       const avatar = document.createElement("span");
@@ -4176,11 +4184,7 @@ function clearReplyTo() {
     chatId.textContent = contact.id;
     renderAvatar(chatAvatar, contact.name, contact.avatar);
     chatAvatar.style.background = colorFor(contact.id);
-    chatPresence.textContent = contact.isTyping
-      ? "En train d'écrire..."
-      : contactPresenceLabel(contact);
-    chatPresence.classList.toggle("online", contactIsOnline(contact) || Boolean(contact.isTyping));
-    chatPresence.classList.toggle("typing", Boolean(contact.isTyping));
+    applyChatPresence(contact);
     renderMessages(contact);
   }
 
@@ -4789,7 +4793,9 @@ function clearReplyTo() {
     contactProfileAvatar.style.background = colorFor(source.id);
     contactProfileName.textContent = source.name;
     contactProfileId.textContent = source.id;
-    contactProfilePresence.textContent = contactPresenceLabel(source);
+    const presenceText = contactPresenceLabel(source);
+    contactProfilePresence.textContent = presenceText;
+    contactProfilePresence.hidden = !presenceText;
     contactProfilePresence.classList.toggle("online", contactIsOnline(source));
   }
 
