@@ -127,6 +127,8 @@ export class RealtimeHub extends DurableObject {
   }
 
   async notifyPresence(userId, online) {
+    const user = await this.env.DB.prepare("SELECT hide_last_seen FROM users WHERE id = ?").bind(userId).first();
+    if (!user || user.hide_last_seen === 1) return;
     const friends = await getFriendIds(this.env.DB, userId);
     if (friends.length) await this.publish(friends, { type: "presence", userId, online });
   }
