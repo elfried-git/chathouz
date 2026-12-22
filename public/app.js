@@ -3321,8 +3321,10 @@ function clearReplyTo() {
     row.dataset.messageId = message.id;
     const avatar = document.createElement("span");
     avatar.className = "message-avatar";
-    avatar.textContent = initials(outgoing ? "Moi" : (contact ? contact.name : ""));
-    if (!outgoing && contact) avatar.style.background = colorFor(contact.id);
+    const senderName = outgoing ? state.name : (contact ? contact.name : "");
+    const senderId = outgoing ? state.id : (contact ? contact.id : message.from);
+    renderAvatar(avatar, senderName, outgoing ? state.avatar : (contact ? contact.avatar : null));
+    avatar.style.background = colorFor(senderId || senderName || "contact");
     const content = document.createElement("div");
     content.className = "message-content";
     const bubble = document.createElement("div");
