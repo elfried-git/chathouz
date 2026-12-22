@@ -8831,3 +8831,12 @@ html.keyboard-nav .composer-input .recording-cancel:focus-visible {
     font-size: 9px;
   }
 }
+
+.message-row.outgoing .message-bubble:not(.image-bubble):not(.voice-bubble):not(.file-bubble):not(.location-bubble):not(.emoji-only) {
+  padding: 9px 14px 6px;
+  line-height: 1.5;
+}
+
+.message-row.outgoing .message-bubble:not(.image-bubble):not(.voice-bubble):not(.file-bubble):not(.location-bubble):not(.emoji-only) .message-meta {
+  margin-top: 3px;
+}
