@@ -2501,7 +2501,9 @@ svg {
 }
 
 .back-button {
-  display: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .chat-person {
