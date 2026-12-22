@@ -3171,6 +3171,32 @@ function clearReplyTo() {
     return contact.messages.find((m) => m.id === id) || null;
   }
 
+  function messageReplyExcerpt(message, limit = 70) {
+    if (!message) return "Message indisponible";
+    if (message.deletedAt || message.type === "deleted") return "Message supprimé";
+    if (message.type === "image") return "Photo";
+    if (message.type === "audio") return "Note vocale";
+    if (message.type === "file") return message.fileName ? "Fichier · " + message.fileName : "Fichier";
+    if (message.type === "location") return "Position partagée";
+    const text = String(message.content || "").replace(/\s+/g, " ").trim();
+    if (!text) return "Message";
+    return text.length > limit ? text.slice(0, Math.max(1, limit - 1)) + "…" : text;
+  }
+
+  function focusMessageRow(messageId) {
+    const row = Array.from(messageArea.querySelectorAll(".message-row"))
+      .find((candidate) => candidate.dataset.messageId === messageId);
+    if (!row) return false;
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+    row.classList.remove("is-jump-target");
+    void row.offsetWidth;
+    row.classList.add("is-jump-target");
+    clearTimeout(row.replyJumpTimer);
+    row.replyJumpTimer = setTimeout(() => row.classList.remove("is-jump-target"), 1400);
+    return true;
+  }
+
   function downloadMedia(url) {
     const downloadUrl = url + (url.includes("?") ? "&download=1" : "?download=1");
     const fileName = url.split("/").pop().split("?")[0] || "fichier";
@@ -3456,22 +3482,26 @@ function clearReplyTo() {
     if (message.replyTo) {
       const cited = findMessageById(contact, message.replyTo);
       const citedSender = cited ? (cited.from === state.id ? "Vous" : (contact?.name || cited.from)) : "Contact";
-      const citedText = !cited
-        ? "Message cité"
-        : cited.type === "image"
-          ? "Photo"
-          : cited.type === "audio"
-            ? "Note vocale"
-            : cited.content.replace(/\n/g, " ").slice(0, 70);
-      const replyPreview = document.createElement("div");
-      replyPreview.className = "message-replied-to";
+      const replyPreview = document.createElement("button");
+      replyPreview.type = "button";
+      replyPreview.className = "message-replied-to" + (cited ? "" : " is-missing");
+      replyPreview.title = cited ? "Aller au message cité" : "Message d'origine indisponible";
+      replyPreview.setAttribute("aria-label", cited ? "Aller au message cité" : "Message d'origine indisponible");
       const senderSpan = document.createElement("span");
       senderSpan.className = "replied-sender";
       senderSpan.textContent = citedSender;
       const textSpan = document.createElement("span");
       textSpan.className = "replied-text";
-      textSpan.textContent = citedText;
+      textSpan.textContent = messageReplyExcerpt(cited);
       replyPreview.append(senderSpan, textSpan);
+      if (cited && cited.id !== message.id) {
+        replyPreview.addEventListener("click", (event) => {
+          event.stopPropagation();
+          if (!focusMessageRow(cited.id)) showToast("Le message d'origine est introuvable.");
+        });
+      } else {
+        replyPreview.disabled = true;
+      }
       bubble.prepend(replyPreview);
     }
 
@@ -3565,6 +3595,18 @@ function clearReplyTo() {
 
     const actions = document.createElement("div");
     actions.className = "message-actions";
+
+    const replyBtn = document.createElement("button");
+    replyBtn.type = "button";
+    replyBtn.className = "message-action message-reply-action";
+    replyBtn.textContent = "Répondre";
+    replyBtn.setAttribute("aria-label", "Répondre à ce message");
+    replyBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const sender = message.from === state.id ? "Vous" : (contact?.name || message.from);
+      setReplyTo(message.id, sender, messageReplyExcerpt(message));
+    });
+    actions.append(replyBtn);
 
 
     const reactBtn = document.createElement("button");
