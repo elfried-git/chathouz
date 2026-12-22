@@ -2852,21 +2852,21 @@ function clearReplyTo() {
     }
 
     let meta = button.querySelector(".contact-meta");
-    if (!meta) {
+    if (contact.unreadCount > 0 && !meta) {
       meta = document.createElement("span");
       meta.className = "contact-meta";
       button.append(meta);
     }
-    let unreadEl = meta.querySelector(".unread-count");
     if (contact.unreadCount > 0) {
+      let unreadEl = meta.querySelector(".unread-count");
       if (!unreadEl) {
         unreadEl = document.createElement("span");
         unreadEl.className = "unread-count";
         meta.append(unreadEl);
       }
       unreadEl.textContent = contact.unreadCount > 99 ? "99+" : String(contact.unreadCount);
-    } else if (unreadEl) {
-      unreadEl.remove();
+    } else if (meta) {
+      meta.remove();
     }
 
     if (contactCount) contactCount.textContent = String(state.contacts.length);
@@ -3283,6 +3283,34 @@ function clearReplyTo() {
     overlay.addEventListener("transitionend", () => overlay.remove(), { once: true });
   }
 
+  function createDayLabel(createdAt) {
+    const day = document.createElement("div");
+    day.className = "day-label";
+    day.dataset.dayKey = localDateKey(new Date(createdAt));
+    day.textContent = formatDay(createdAt);
+    return day;
+  }
+
+  function voiceWaveformBars(waveform, count = 22) {
+    const values = Array.isArray(waveform) && waveform.length
+      ? waveform
+      : Array.from({ length: count }, () => 0.2);
+    if (values.length <= count) return values;
+
+    return Array.from({ length: count }, (_, index) => {
+      const start = Math.floor((index * values.length) / count);
+      const end = Math.max(start + 1, Math.floor(((index + 1) * values.length) / count));
+      let sum = 0;
+      for (let i = start; i < end; i++) sum += Number(values[i]) || 0.15;
+      return sum / (end - start);
+    });
+  }
+
+  function formatVoiceDuration(milliseconds) {
+    const total = Math.max(0, Math.round(milliseconds / 1000));
+    return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+  }
+
   function createMessageElement(message, contact = currentContact()) {
     const row = document.createElement("div");
     const outgoing = message.from === state.id;
@@ -3347,20 +3375,7 @@ function clearReplyTo() {
 
       const wave = document.createElement("div");
       wave.className = "voice-wave";
-      const rawBars = Array.isArray(message.waveform) && message.waveform.length
-        ? message.waveform
-        : Array.from({ length: 22 }, () => 0.2);
-      const targetBarCount = 22;
-      const bars = rawBars.length <= targetBarCount
-        ? rawBars
-        : Array.from({ length: targetBarCount }, (_, index) => {
-            const start = Math.floor((index * rawBars.length) / targetBarCount);
-            const end = Math.max(start + 1, Math.floor(((index + 1) * rawBars.length) / targetBarCount));
-            let sum = 0;
-            for (let i = start; i < end; i++) sum += Number(rawBars[i]) || 0.15;
-            return sum / (end - start);
-          });
-      bars.forEach((value) => {
+      voiceWaveformBars(message.waveform).forEach((value) => {
         const bar = document.createElement("span");
         bar.className = "voice-wave-bar";
         bar.style.height = Math.max(18, Math.round((Number(value) || 0.15) * 100)) + "%";
@@ -3369,13 +3384,7 @@ function clearReplyTo() {
 
       const duration = document.createElement("span");
       duration.className = "voice-duration";
-      const formatDuration = (ms) => {
-        const total = Math.max(0, Math.round(ms / 1000));
-        const m = Math.floor(total / 60);
-        const s = String(total % 60).padStart(2, "0");
-        return m + ":" + s;
-      };
-      duration.textContent = Number.isFinite(message.durationMs) ? formatDuration(message.durationMs) : "--:--";
+      duration.textContent = Number.isFinite(message.durationMs) ? formatVoiceDuration(message.durationMs) : "--:--";
 
       const speed = document.createElement("button");
       speed.type = "button";
@@ -3821,11 +3830,7 @@ function clearReplyTo() {
     const currentDayKey = localDateKey(new Date(message.createdAt));
     const lastDayNode = dayLabels.length ? dayLabels[dayLabels.length - 1] : null;
     if (!lastDayNode || lastDayNode.dataset.dayKey !== currentDayKey) {
-      const day = document.createElement("div");
-      day.className = "day-label";
-      day.dataset.dayKey = currentDayKey;
-      day.textContent = formatDay(message.createdAt);
-      messageArea.append(day);
+      messageArea.append(createDayLabel(message.createdAt));
     }
 
     const node = createMessageElement(message, contact);
@@ -3983,11 +3988,7 @@ function clearReplyTo() {
     for (const message of contact.messages) {
       const dayKey = localDateKey(new Date(message.createdAt));
       if (dayKey !== previousDay) {
-        const day = document.createElement("div");
-        day.className = "day-label";
-        day.dataset.dayKey = dayKey;
-        day.textContent = formatDay(message.createdAt);
-        messageArea.append(day);
+        messageArea.append(createDayLabel(message.createdAt));
         previousDay = dayKey;
       }
       renderMessage(message);
@@ -6940,12 +6941,13 @@ function clearReplyTo() {
       showToast("Aucune conversation sélectionnée.");
       return;
     }
+    const replyTo = pendingReplyTo;
     messageInput.value = "";
     autoResizeMessageInput();
+    clearReplyTo();
     if (!isMobileViewport()) messageInput.focus();
     try {
-      await addMessage("text", text, undefined, { replyTo: pendingReplyTo });
-      clearReplyTo();
+      await addMessage("text", text, undefined, { replyTo });
     } catch (error) {
       showToast(error.message || "Impossible d'envoyer ce message.");
       console.error("Échec envoi message:", error);
