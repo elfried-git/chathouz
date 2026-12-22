@@ -7302,11 +7302,11 @@ html.keyboard-nav .profile-dialog-avatar:focus-visible {
 .message-bubble {
   display: block;
   transition: transform 120ms ease-out, opacity 120ms ease-out;
-  will-change: transform;
 }
 
 .message-row.is-swiping .message-bubble {
   transition: none;
+  will-change: transform;
 }
 
 .message-swipe-hint {
