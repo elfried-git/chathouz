@@ -3757,9 +3757,7 @@ function clearReplyTo() {
   }
 
   function renderMessage(message) {
-    const row = createMessageElement(message, currentContact());
-    messageArea.append(row);
-    return row;
+    return createMessageElement(message, currentContact());
   }
 
   function appendOrUpdateSingleMessage(contact, message, animate = false) {
@@ -3934,14 +3932,16 @@ function clearReplyTo() {
     }
 
     let previousDay = null;
+    const messageFragment = document.createDocumentFragment();
     for (const message of contact.messages) {
       const dayKey = localDateKey(new Date(message.createdAt));
       if (dayKey !== previousDay) {
-        messageArea.append(createDayLabel(message.createdAt));
+        messageFragment.append(createDayLabel(message.createdAt));
         previousDay = dayKey;
       }
-      renderMessage(message);
+      messageFragment.append(renderMessage(message));
     }
+    messageArea.append(messageFragment);
     if (previousContactId !== contact.id || distanceFromBottom < 80) {
       snapMessageAreaToBottom();
     } else {
