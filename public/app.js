@@ -2080,6 +2080,8 @@ function clearReplyTo() {
     if (photo) {
       const image = document.createElement("img");
       image.className = "avatar-photo";
+      image.loading = "lazy";
+      image.decoding = "async";
       image.src = photo;
       image.alt = "";
       element.append(image);
@@ -3281,6 +3283,8 @@ function clearReplyTo() {
       bubble.classList.add("image-bubble");
       const image = document.createElement("img");
       image.className = "message-image";
+      image.loading = "lazy";
+      image.decoding = "async";
       image.src = message.content;
       image.alt = outgoing ? "Photo envoyée" : "Photo reçue";
       image.style.cursor = "pointer";
