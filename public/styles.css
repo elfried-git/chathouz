@@ -1486,27 +1486,6 @@ svg {
   line-height: 1;
 }
 
-.contact-time {
-  align-self: start;
-  margin-top: 3px;
-  padding: 0;
-  color: var(--muted-2);
-  background: transparent;
-  border: 0;
-  font-family: var(--font-code);
-  font-size: 9px;
-  white-space: nowrap;
-}
-
-.contact-item.has-unread .contact-time {
-  color: var(--signal);
-}
-
-.contact-meta .contact-time {
-  align-self: flex-end;
-  margin-top: 0;
-}
-
 .empty-contacts {
   margin: 4px 0;
   padding: 18px 14px;
@@ -5323,10 +5302,6 @@ body.reaction-picker-open {
     font-size: 11px !important;
   }
 
-  .contact-time {
-    font-size: 11px;
-  }
-
   .empty-contacts {
     padding: 18px 14px;
     font-size: 14px;
@@ -6072,7 +6047,6 @@ body.reaction-picker-open {
 
   .contact-text .contact-presence.online,
   .chat-person .chat-presence.online,
-  .contact-time,
   .suggestion-id,
   .eyebrow,
   .home-friend-presence,

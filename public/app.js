@@ -2772,33 +2772,22 @@ function clearReplyTo() {
     }
 
     let meta = button.querySelector(".contact-meta");
-    if (!meta) {
+    if (contact.unreadCount > 0 && !meta) {
       meta = document.createElement("span");
       meta.className = "contact-meta";
       button.append(meta);
     }
-    let timeEl = meta.querySelector(".contact-time");
-    if (contact.messages.length) {
-      if (!timeEl) {
-        timeEl = document.createElement("span");
-        timeEl.className = "contact-time";
-        meta.prepend(timeEl);
-      }
-      timeEl.textContent = formatTime(contactLastTime(contact));
-    } else if (timeEl) {
-      timeEl.remove();
-    }
 
-    let unreadEl = meta.querySelector(".unread-count");
     if (contact.unreadCount > 0) {
+      let unreadEl = meta.querySelector(".unread-count");
       if (!unreadEl) {
         unreadEl = document.createElement("span");
         unreadEl.className = "unread-count";
         meta.append(unreadEl);
       }
       unreadEl.textContent = contact.unreadCount > 99 ? "99+" : String(contact.unreadCount);
-    } else if (unreadEl) {
-      unreadEl.remove();
+    } else if (meta) {
+      meta.remove();
     }
 
     if (contactCount) contactCount.textContent = String(state.contacts.length);
@@ -2934,12 +2923,6 @@ function clearReplyTo() {
       button.append(avatarWrap, text);
       const meta = document.createElement("span");
       meta.className = "contact-meta";
-      if (contact.messages.length) {
-        const time = document.createElement("span");
-        time.className = "contact-time";
-        time.textContent = formatTime(contactLastTime(contact));
-        meta.append(time);
-      }
       if (contact.unreadCount > 0) {
         const unread = document.createElement("span");
         unread.className = "unread-count";
