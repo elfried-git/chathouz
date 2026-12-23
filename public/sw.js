@@ -1,4 +1,4 @@
-const VERSION = "20261222-pwa62";
+const VERSION = "20261222-pwa63";
 const CACHE_NAME = "chathouz-shell-" + VERSION;
 const SHELL_URL = "/";
 const PRECACHE = [
@@ -81,14 +81,17 @@ async function cacheFirst(request) {
 }
 
 async function handleNavigation(request) {
-  const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(SHELL_URL);
-  if (cached) return cached;
   try {
     const response = await fetch(request);
-    if (response.ok && response.type === "basic") await cache.put(SHELL_URL, response.clone());
+    if (response.ok && response.type === "basic") {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(SHELL_URL, response.clone());
+    }
     return response;
   } catch {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(SHELL_URL);
+    if (cached) return cached;
     return new Response(
       "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><title>Chathouz hors ligne</title>" +
       "<body style=\"background:#07090b;color:#e8f1e4;font-family:system-ui;padding:2rem\">" +
