@@ -2668,11 +2668,6 @@ function clearReplyTo() {
         preview.textContent = lastMessage(contact);
         const foot = document.createElement("span");
         foot.className = "home-friend-foot";
-        if (contact.messages.length) {
-          const time = document.createElement("time");
-          time.textContent = formatTime(contactLastTime(contact));
-          foot.append(time);
-        }
         if (contact.unreadCount > 0) {
           const unread = document.createElement("span");
           unread.className = "unread-count";
@@ -2711,11 +2706,6 @@ function clearReplyTo() {
       copy.append(name, preview);
       const meta = document.createElement("span");
       meta.className = "home-recent-meta";
-      if (contact.messages.length) {
-        const time = document.createElement("time");
-        time.textContent = formatTime(contactLastTime(contact));
-        meta.append(time);
-      }
       if (contact.unreadCount > 0) {
         const unread = document.createElement("span");
         unread.className = "unread-count";
